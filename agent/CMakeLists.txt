@@ -1,0 +1,43 @@
+cmake_minimum_required(VERSION 3.25)
+
+project(logwatcher_agent
+    VERSION 0.1.0
+    DESCRIPTION "Log Watcher agent: tails log files and ships them to the ingestion API"
+    LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+option(LOGWATCHER_BUILD_TESTS "Build the agent unit tests" ON)
+option(LOGWATCHER_SANITIZERS "Build with AddressSanitizer and UBSan" OFF)
+
+if(MSVC)
+    set(LOGWATCHER_WARNINGS /W4 /permissive-)
+else()
+    set(LOGWATCHER_WARNINGS -Wall -Wextra -Wpedantic -Wshadow -Wconversion)
+endif()
+
+if(LOGWATCHER_SANITIZERS AND NOT MSVC)
+    add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer)
+    add_link_options(-fsanitize=address,undefined)
+endif()
+
+configure_file(src/version.hpp.in ${CMAKE_CURRENT_BINARY_DIR}/generated/logwatcher/version.hpp @ONLY)
+
+add_library(agent_core
+    src/cli.cpp)
+target_include_directories(agent_core PUBLIC
+    include
+    ${CMAKE_CURRENT_BINARY_DIR}/generated)
+target_compile_options(agent_core PRIVATE ${LOGWATCHER_WARNINGS})
+
+add_executable(logwatcher-agent src/main.cpp)
+target_link_libraries(logwatcher-agent PRIVATE agent_core)
+target_compile_options(logwatcher-agent PRIVATE ${LOGWATCHER_WARNINGS})
+
+if(LOGWATCHER_BUILD_TESTS)
+    enable_testing()
+    add_subdirectory(tests)
+endif()

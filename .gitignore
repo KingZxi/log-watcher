@@ -1,0 +1,32 @@
+# .NET
+bin/
+obj/
+*.user
+*.suo
+.vs/
+*.DotSettings.user
+TestResults/
+*.trx
+coverage*/
+
+# C++ / CMake
+build/
+cmake-build-*/
+out/
+CMakeUserPresets.json
+vcpkg_installed/
+compile_commands.json
+
+# IDEs
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# Environment and secrets
+.env
+*.pfx
+appsettings.*.local.json
+
+# OS
+.DS_Store
+Thumbs.db

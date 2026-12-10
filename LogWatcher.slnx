@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/LogWatcher.Api/LogWatcher.Api.csproj" />
+    <Project Path="src/LogWatcher.Core/LogWatcher.Core.csproj" />
+    <Project Path="src/LogWatcher.Storage/LogWatcher.Storage.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/LogWatcher.Api.Tests/LogWatcher.Api.Tests.csproj" />
+  </Folder>
+</Solution>

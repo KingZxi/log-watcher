@@ -28,6 +28,24 @@ deploy/compose/ docker compose setup
 docs/           architecture notes and decision records
 ```
 
+## Building
+
+.NET services (needs the .NET 10 SDK):
+
+```
+dotnet build LogWatcher.slnx
+dotnet test LogWatcher.slnx
+```
+
+C++ agent (needs CMake 3.25+ and Ninja):
+
+```
+cd agent
+cmake --preset debug
+cmake --build --preset debug
+ctest --preset debug
+```
+
 ## License
 
 MIT

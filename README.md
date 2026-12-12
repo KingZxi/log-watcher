@@ -24,9 +24,19 @@ Later: Azure deployment with Terraform, Azure Service Bus, alerting (uptime and 
 agent/          C++ log agent
 src/            .NET services (API, storage, web UI)
 tests/          unit and integration tests
-deploy/compose/ docker compose setup
 docs/           architecture notes and decision records
 ```
+
+## Running locally
+
+Needs Docker with Compose v2.
+
+```
+cp .env.example .env   # optional, defaults work
+docker compose up -d
+```
+
+For now this starts PostgreSQL 18 on `localhost:5432` (user, password and database are all `logwatcher`). The API, worker and UI join the compose file as they're built.
 
 ## Building
 

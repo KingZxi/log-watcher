@@ -1,5 +1,7 @@
 # Log Watcher
 
+[![CI](https://github.com/KingZxi/log-watcher/actions/workflows/ci.yml/badge.svg)](https://github.com/KingZxi/log-watcher/actions/workflows/ci.yml)
+
 Self-hosted log monitoring for my own projects.
 
 A small C++ agent tails log files and ships them to an ASP.NET Core ingestion API. The API queues batches in memory, a background worker bulk-inserts them into a time-partitioned PostgreSQL table, and a Blazor page lets you search everything in one place.

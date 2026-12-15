@@ -1,0 +1,7 @@
+# Architecture decision records
+
+Short notes on the decisions that shaped Log Watcher, why they were made and what they cost.
+
+| # | Decision | Status |
+| --- | --- | --- |
+| [1](0001-single-user.md) | Log Watcher is single-user in v1 | Accepted |

@@ -56,6 +56,17 @@ dotnet run --project src/LogWatcher.Api -- keys add my-app
 
 `keys list` shows them all, and `keys revoke <id>` stops one from working.
 
+Then send some logs with the key it printed:
+
+```
+curl localhost:5164/api/ingest \
+  -H "Authorization: Bearer lw_..." \
+  -H "Content-Type: application/json" \
+  -d '{ "host": "laptop", "lines": [{ "level": "info", "message": "Hello" }] }'
+```
+
+It answers `{"saved":1}` once the line is in the database.
+
 ## Building
 
 .NET services (needs the .NET 10 SDK, and Docker running for the database tests):

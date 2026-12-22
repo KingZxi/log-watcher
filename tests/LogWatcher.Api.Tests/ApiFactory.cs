@@ -1,3 +1,5 @@
+using System.Net.Http.Headers;
+using LogWatcher.Storage;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -8,16 +10,28 @@ using Npgsql;
 namespace LogWatcher.Api.Tests;
 
 /// <summary>
-/// Runs the real API in memory, against the given database and a clock that the test controls.
+/// Runs the real API, against the given database and a clock that the test controls.
 /// </summary>
-public sealed class ApiFactory(NpgsqlDataSource database, DateTimeOffset now) : WebApplicationFactory<Program>
+public sealed class ApiFactory(NpgsqlDataSource database, DateTimeOffset now, int queueCapacity = 100)
+    : WebApplicationFactory<Program>
 {
     public FakeTimeProvider Clock { get; } = new(now);
+
+    /// <summary>Creates a client that sends a new API key for the given source.</summary>
+    public async Task<HttpClient> CreateClientForAsync(string source)
+    {
+        var client = CreateClient();
+        var (_, key) = await Services.GetRequiredService<ApiKeyStore>()
+            .CreateAsync(source, TestContext.Current.CancellationToken);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", key);
+        return client;
+    }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseSetting("ConnectionStrings:Postgres", database.ConnectionString);
         builder.UseSetting("RetentionDays", "2");
+        builder.UseSetting("IngestQueueCapacity", $"{queueCapacity}");
         builder.ConfigureTestServices(services => services.AddSingleton<TimeProvider>(Clock));
     }
 }

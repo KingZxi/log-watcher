@@ -40,6 +40,14 @@ docker compose up -d
 
 For now this starts PostgreSQL 18 on `localhost:5432` (user, password and database are all `logwatcher`). The API, worker and UI join the compose file as they're built.
 
+To run the API against it:
+
+```
+dotnet run --project src/LogWatcher.Api
+```
+
+It creates its tables on first start. Logs are kept for 14 days, which you can change with the `RetentionDays` setting.
+
 ## Building
 
 .NET services (needs the .NET 10 SDK, and Docker running for the database tests):

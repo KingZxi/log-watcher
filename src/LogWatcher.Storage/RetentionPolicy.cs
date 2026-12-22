@@ -3,9 +3,13 @@ namespace LogWatcher.Storage;
 /// <summary>
 /// How long logs are kept, and so which timestamps have a partition to go in.
 /// </summary>
-/// <param name="DaysToKeep">Full days kept, on top of the current one.</param>
 public sealed record RetentionPolicy(int DaysToKeep = 14)
 {
+    /// <summary>Full days kept, on top of the current one.</summary>
+    public int DaysToKeep { get; } = DaysToKeep >= 1
+        ? DaysToKeep
+        : throw new ArgumentOutOfRangeException(nameof(DaysToKeep), DaysToKeep, "Keep logs for at least one day.");
+
     /// <summary>The oldest UTC day that is still kept.</summary>
     public DateOnly GetOldestDay(DateTimeOffset now) => ToUtcDay(now).AddDays(-DaysToKeep);
 

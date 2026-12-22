@@ -1,12 +1,12 @@
+using LogWatcher.Storage;
 using Npgsql;
 using Testcontainers.PostgreSql;
+using Xunit;
 
-[assembly: AssemblyFixture(typeof(LogWatcher.Storage.Tests.PostgresFixture))]
-
-namespace LogWatcher.Storage.Tests;
+namespace LogWatcher.TestSupport;
 
 /// <summary>
-/// One Postgres container shared by every test. Each test creates its own database in it.
+/// One Postgres container shared by every test in a project. Each test creates its own database in it.
 /// </summary>
 public sealed class PostgresFixture : IAsyncLifetime
 {
@@ -31,6 +31,8 @@ public sealed class PostgresFixture : IAsyncLifetime
         {
             Database = name,
             Timezone = timeZone,
+            // Lets a test read the password back and hand the connection string to the API
+            PersistSecurityInfo = true,
         };
         return NpgsqlDataSource.Create(connectionString);
     }

@@ -7,5 +7,6 @@
   <Folder Name="/tests/">
     <Project Path="tests/LogWatcher.Api.Tests/LogWatcher.Api.Tests.csproj" />
     <Project Path="tests/LogWatcher.Storage.Tests/LogWatcher.Storage.Tests.csproj" />
+    <Project Path="tests/LogWatcher.TestSupport/LogWatcher.TestSupport.csproj" />
   </Folder>
 </Solution>

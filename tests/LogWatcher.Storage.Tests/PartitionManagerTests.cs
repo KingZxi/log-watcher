@@ -52,6 +52,43 @@ public sealed class PartitionManagerTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task DropPartitionsBefore_DropsOnlyOlderDays()
+    {
+        await using var database = await postgres.CreateMigratedDatabaseAsync();
+        var partitions = new PartitionManager(database);
+        await partitions.EnsurePartitionsAsync(Dec30, Jan2, TestContext.Current.CancellationToken);
+        await InsertAsync(database, "2026-12-31T23:59:59Z");
+        await InsertAsync(database, "2027-01-01T00:00:00Z");
+
+        var dropped = await partitions.DropPartitionsBeforeAsync(
+            new DateOnly(2027, 1, 1), TestContext.Current.CancellationToken);
+
+        Assert.Equal([Dec30, Dec30.AddDays(1)], dropped);
+        Assert.Equal(["logs_20270101", "logs_20270102"], await GetPartitionsAsync(database));
+        Assert.Equal("logs_20270101", await GetPartitionOfOnlyRowAsync(database));
+    }
+
+    [Fact]
+    public async Task DropPartitionsBefore_WhileASearchIsRunning_GivesUpInsteadOfBlockingNewLogs()
+    {
+        await using var database = await postgres.CreateMigratedDatabaseAsync();
+        var partitions = new PartitionManager(database);
+        await partitions.EnsurePartitionsAsync(Dec30, Jan2, TestContext.Current.CancellationToken);
+
+        // An open transaction that has read the table holds the same lock as a long search
+        await using var connection = await database.OpenConnectionAsync(TestContext.Current.CancellationToken);
+        await using var search = await connection.BeginTransactionAsync(TestContext.Current.CancellationToken);
+        await using var command = new NpgsqlCommand("select count(*) from logs", connection, search);
+        await command.ExecuteScalarAsync(TestContext.Current.CancellationToken);
+
+        var exception = await Assert.ThrowsAsync<PostgresException>(
+            () => partitions.DropPartitionsBeforeAsync(Jan2, TestContext.Current.CancellationToken));
+
+        Assert.Equal(PostgresErrorCodes.LockNotAvailable, exception.SqlState);
+        Assert.Equal(4, (await GetPartitionsAsync(database)).Count);
+    }
+
+    [Fact]
     public async Task TimeRangeQuery_ReadsOnlyTheMatchingPartitions()
     {
         await using var database = await postgres.CreateMigratedDatabaseAsync();

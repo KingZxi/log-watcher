@@ -35,6 +35,17 @@ public sealed class PartitionManagerTests(PostgresFixture postgres)
         Assert.Equal("logs_20261230", await GetPartitionOfOnlyRowAsync(database));
     }
 
+    [Fact]
+    public async Task EnsurePartitions_WhenSeveralCopiesStartTogether_AllSucceed()
+    {
+        await using var database = await postgres.CreateMigratedDatabaseAsync();
+
+        await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => new PartitionManager(database).EnsurePartitionsAsync(
+            Dec30, Jan2, TestContext.Current.CancellationToken)));
+
+        Assert.Equal(4, (await GetPartitionsAsync(database)).Count);
+    }
+
     [Theory]
     [InlineData("2026-12-30T00:00:00Z", "logs_20261230")]
     [InlineData("2026-12-30T23:59:59.999999Z", "logs_20261230")]

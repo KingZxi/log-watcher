@@ -12,9 +12,19 @@ namespace LogWatcher.Storage;
 /// </remarks>
 public static class SchemaMigrator
 {
+    // Any number works, as long as nothing else in this database uses it
+    private const long LockId = 5_164_001;
+
     public static void Migrate(NpgsqlDataSource dataSource)
     {
         ArgumentNullException.ThrowIfNull(dataSource);
+
+        // If two copies of the app start together, the second waits here until the first has finished.
+        // The lock goes when the transaction ends, even if the app crashes.
+        using var connection = dataSource.OpenConnection();
+        using var transaction = connection.BeginTransaction();
+        using var command = new NpgsqlCommand($"select pg_advisory_xact_lock({LockId})", connection, transaction);
+        command.ExecuteNonQuery();
 
         var result = DeployChanges.To
             .PostgresqlDatabase(new PostgresqlConnectionManager(dataSource))

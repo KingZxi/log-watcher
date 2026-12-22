@@ -29,6 +29,17 @@ public sealed class SchemaMigratorTests(PostgresFixture postgres)
         Assert.Equal(before, await CountAppliedMigrationsAsync(database));
     }
 
+    [Fact]
+    public async Task Migrate_WhenSeveralCopiesStartTogether_AllSucceed()
+    {
+        await using var database = await postgres.CreateDatabaseAsync();
+
+        await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => Task.Run(
+            () => SchemaMigrator.Migrate(database), TestContext.Current.CancellationToken)));
+
+        Assert.True(await CountAppliedMigrationsAsync(database) > 0);
+    }
+
     private static async Task<long> CountAppliedMigrationsAsync(NpgsqlDataSource database)
     {
         await using var command = database.CreateCommand("select count(*) from schemaversions");

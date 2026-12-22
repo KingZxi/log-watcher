@@ -190,9 +190,7 @@ public sealed class IngestTests(PostgresFixture postgres)
 
         // Hold the worker up by locking the table. It takes the first batch, and the second fills the queue.
         await using var connection = await database.OpenConnectionAsync(TestContext.Current.CancellationToken);
-        await using var transaction = await connection.BeginTransactionAsync(TestContext.Current.CancellationToken);
-        await using var command = new NpgsqlCommand("lock table logs", connection, transaction);
-        await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+        await using var transaction = await LockLogsAsync(connection);
         var first = PostAsync(client, Body);
         await Task.Delay(500, TestContext.Current.CancellationToken);
         var second = PostAsync(client, Body);
@@ -229,6 +227,31 @@ public sealed class IngestTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Ingest_BatchThatPostgresRefuses_DoesntHoldUpTheOthers()
+    {
+        await using var database = await postgres.CreateDatabaseAsync();
+        await using var api = new ApiFactory(database, Now);
+        using var client = await api.CreateClientForAsync("trimmer");
+        await ExecuteAsync(database, "alter table logs add check (message <> 'refused')");
+
+        // Hold the worker up by locking the table, so that the next batches are saved together
+        await using var connection = await database.OpenConnectionAsync(TestContext.Current.CancellationToken);
+        await using var transaction = await LockLogsAsync(connection);
+        string[] messages = ["first", "good", "refused", "also good"];
+        var requests = messages
+            .Select(message => client.PostAsJsonAsync(
+                Url, new IngestRequest("laptop", [new IngestLine(message)]), TestContext.Current.CancellationToken))
+            .ToList();
+        await Task.Delay(500, TestContext.Current.CancellationToken);
+        await transaction.CommitAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(
+            [HttpStatusCode.OK, HttpStatusCode.OK, HttpStatusCode.ServiceUnavailable, HttpStatusCode.OK],
+            (await Task.WhenAll(requests)).Select(response => response.StatusCode));
+        Assert.Equal(3, await CountAsync(database, "count(*)"));
+    }
+
+    [Fact]
     public async Task Ingest_SameBatchSentAgain_IsOnlySavedOnce()
     {
         await using var database = await postgres.CreateDatabaseAsync();
@@ -255,9 +278,7 @@ public sealed class IngestTests(PostgresFixture postgres)
 
         // Hold the worker up by locking the table, for longer than the sender is willing to wait
         await using var connection = await database.OpenConnectionAsync(TestContext.Current.CancellationToken);
-        await using var transaction = await connection.BeginTransactionAsync(TestContext.Current.CancellationToken);
-        await using var command = new NpgsqlCommand("lock table logs", connection, transaction);
-        await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+        await using var transaction = await LockLogsAsync(connection);
         await Assert.ThrowsAsync<TaskCanceledException>(() => PostAsync(impatient, BodyWithId));
 
         var again = PostAndReadAsync(client, BodyWithId);
@@ -292,6 +313,15 @@ public sealed class IngestTests(PostgresFixture postgres)
         content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
         content.Headers.ContentEncoding.Add("gzip");
         return content;
+    }
+
+    /// <summary>Stops the worker from saving anything until the transaction ends.</summary>
+    private static async Task<NpgsqlTransaction> LockLogsAsync(NpgsqlConnection connection)
+    {
+        var transaction = await connection.BeginTransactionAsync(TestContext.Current.CancellationToken);
+        await using var command = new NpgsqlCommand("lock table logs", connection, transaction);
+        await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+        return transaction;
     }
 
     private static async Task ExecuteAsync(NpgsqlDataSource database, string sql)

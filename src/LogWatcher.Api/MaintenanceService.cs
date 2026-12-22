@@ -17,6 +17,9 @@ public sealed partial class MaintenanceService(
 
     private static readonly TimeSpan Interval = TimeSpan.FromHours(1);
 
+    // Created here because ExecuteAsync runs on another thread, a moment after the app has started
+    private readonly PeriodicTimer _timer = new(Interval, timeProvider);
+
     /// <summary>
     /// Does the first run before the API starts listening. If that fails there may be no partition
     /// for today, so the error stops the app.
@@ -27,10 +30,15 @@ public sealed partial class MaintenanceService(
         await base.StartAsync(cancellationToken);
     }
 
+    public override void Dispose()
+    {
+        _timer.Dispose();
+        base.Dispose();
+    }
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        using var timer = new PeriodicTimer(Interval, timeProvider);
-        while (await timer.WaitForNextTickAsync(stoppingToken))
+        while (await _timer.WaitForNextTickAsync(stoppingToken))
         {
             try
             {

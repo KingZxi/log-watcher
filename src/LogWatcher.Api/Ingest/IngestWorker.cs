@@ -1,10 +1,15 @@
 using LogWatcher.Storage;
+using Npgsql;
 
 namespace LogWatcher.Api.Ingest;
 
 /// <summary>
 /// Takes batches off the queue and saves them to Postgres, several at a time when it's busy.
 /// </summary>
+/// <remarks>
+/// When the app is asked to stop, the web server stops first and waits for its open requests.
+/// Those requests are waiting for this worker, so it's only stopped once the queue has been dealt with.
+/// </remarks>
 public sealed partial class IngestWorker(IngestQueue queue, LogWriter writer, ILogger<IngestWorker> logger)
     : BackgroundService
 {
@@ -14,27 +19,35 @@ public sealed partial class IngestWorker(IngestQueue queue, LogWriter writer, IL
     {
         while (!stoppingToken.IsCancellationRequested)
         {
-            var batches = await queue.TakeAsync(MaxLinesPerWrite, stoppingToken);
-            IReadOnlyList<int> savedLines;
-            try
-            {
-                savedLines = await writer.WriteAsync([.. batches.Select(batch => batch.Batch)], stoppingToken);
-            }
-            catch (Exception exception) when (!stoppingToken.IsCancellationRequested)
-            {
-                // The senders are told that nothing was saved, so they keep these lines and try again
-                LogWriteFailed(exception, batches.Count);
-                foreach (var batch in batches)
-                {
-                    batch.MarkFailed(exception);
-                }
+            await SaveAsync(await queue.TakeAsync(MaxLinesPerWrite, stoppingToken), stoppingToken);
+        }
+    }
 
-                continue;
-            }
-
+    private async Task SaveAsync(IReadOnlyList<PendingBatch> batches, CancellationToken stoppingToken)
+    {
+        try
+        {
+            var savedLines = await writer.WriteAsync([.. batches.Select(batch => batch.Batch)], stoppingToken);
             foreach (var (batch, lines) in batches.Zip(savedLines))
             {
                 batch.MarkSaved(lines);
+            }
+        }
+        catch (PostgresException exception) when (batches.Count > 1 && !exception.IsTransient)
+        {
+            // Postgres refused something in one of these batches. Save them one by one, so that the rest get through.
+            foreach (var batch in batches)
+            {
+                await SaveAsync([batch], stoppingToken);
+            }
+        }
+        catch (Exception exception) when (!stoppingToken.IsCancellationRequested)
+        {
+            // The senders are told that nothing was saved, so they keep these lines and try again
+            LogWriteFailed(exception, batches.Count);
+            foreach (var batch in batches)
+            {
+                batch.MarkFailed(exception);
             }
         }
     }

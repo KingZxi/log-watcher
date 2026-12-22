@@ -10,8 +10,10 @@ namespace LogWatcher.TestSupport;
 /// </summary>
 public sealed class PostgresFixture : IAsyncLifetime
 {
-    // Same image as compose.yaml
-    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:18-alpine").Build();
+    /// <summary>The same image as in compose.yaml.</summary>
+    public const string Image = "postgres:18-alpine";
+
+    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder(Image).Build();
 
     public async ValueTask InitializeAsync() => await _container.StartAsync();
 

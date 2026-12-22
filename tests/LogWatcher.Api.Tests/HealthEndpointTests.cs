@@ -1,16 +1,16 @@
 using System.Net;
-using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace LogWatcher.Api.Tests;
 
-public sealed class HealthEndpointTests(WebApplicationFactory<Program> factory)
-    : IClassFixture<WebApplicationFactory<Program>>
+public sealed class HealthEndpointTests(PostgresFixture postgres)
 {
     [Fact]
     public async Task Health_ReturnsHealthy()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        using var client = factory.CreateClient();
+        await using var database = await postgres.CreateDatabaseAsync();
+        await using var api = new ApiFactory(database, DateTimeOffset.UtcNow);
+        using var client = api.CreateClient();
 
         using var response = await client.GetAsync(new Uri("/health", UriKind.Relative), cancellationToken);
 

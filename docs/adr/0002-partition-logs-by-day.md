@@ -23,5 +23,5 @@ The `logs` table is range-partitioned on `timestamp`, with one partition per UTC
 - Deleting a day of logs means dropping one table, which is quick and leaves nothing to vacuum.
 - A search over a few hours only reads the partitions for those days.
 - A row with no matching partition is rejected, and with `COPY` that fails the whole batch. The writer has to check timestamps before it inserts.
-- Something has to create new partitions every day. The maintenance job (next step) will make them a week ahead, so a missed run isn't an outage.
+- Something has to create new partitions every day. The API checks every hour and keeps a week ready in advance, so a failed run isn't an outage.
 - A search with no time range has to look in every partition.

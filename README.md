@@ -48,6 +48,14 @@ dotnet run --project src/LogWatcher.Api
 
 It creates its tables on first start. Logs are kept for 14 days, which you can change with the `RetentionDays` setting.
 
+Each app that sends logs needs its own API key:
+
+```
+dotnet run --project src/LogWatcher.Api -- keys add my-app
+```
+
+`keys list` shows them all, and `keys revoke <id>` stops one from working.
+
 ## Building
 
 .NET services (needs the .NET 10 SDK, and Docker running for the database tests):

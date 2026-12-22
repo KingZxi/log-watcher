@@ -48,8 +48,19 @@ public static class IngestEndpoint
 
     public static void MapIngest(this IEndpointRouteBuilder endpoints) => endpoints
         .MapPost("/api/ingest", HandleAsync)
+        .WithTags("Logs")
+        .WithSummary("Send a batch of log lines")
+        .WithDescription("""
+            The answer comes once the lines are in the database, so keep them until then.
+            If there's no answer, or it's a 429 or 503, send the same batch again with the same `batchId`.
+            """)
         .RequireAuthorization()
-        .WithMetadata(new RequestSizeLimitAttribute(MaxRequestBytes));
+        .WithMetadata(new RequestSizeLimitAttribute(MaxRequestBytes))
+        .ProducesProblem(StatusCodes.Status400BadRequest)
+        .ProducesProblem(StatusCodes.Status401Unauthorized)
+        .ProducesProblem(StatusCodes.Status413PayloadTooLarge)
+        .ProducesProblem(StatusCodes.Status429TooManyRequests)
+        .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 
     private static async Task<Results<Ok<IngestResponse>, ProblemHttpResult>> HandleAsync(
         IngestRequest request, HttpContext context, IngestQueue queue, TimeProvider timeProvider)

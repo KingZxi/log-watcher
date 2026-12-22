@@ -132,6 +132,8 @@ public sealed class CrashTests(PostgresFixture postgres)
         var sending = senders.SendAsync(Lines);
         await WaitForLinesAsync(database, Lines / 4, sending);
         await server.StopAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, await GetStatusAsync(client, "/health"));
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, await GetStatusAsync(client, "/ready"));
         await Task.Delay(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
         await server.StartAsync(TestContext.Current.CancellationToken);
         await sending.WaitAsync(TestContext.Current.CancellationToken);
@@ -156,6 +158,13 @@ public sealed class CrashTests(PostgresFixture postgres)
     private static Task<HttpResponseMessage> PostAsync(HttpClient client, IngestRequest batch) =>
         client.PostAsJsonAsync(
             new Uri("/api/ingest", UriKind.Relative), batch, TestContext.Current.CancellationToken);
+
+    private static async Task<HttpStatusCode> GetStatusAsync(HttpClient client, string path)
+    {
+        using var response = await client.GetAsync(
+            new Uri(path, UriKind.Relative), TestContext.Current.CancellationToken);
+        return response.StatusCode;
+    }
 
     private static async Task ExecuteAsync(NpgsqlDataSource database, string sql)
     {

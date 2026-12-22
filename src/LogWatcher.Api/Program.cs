@@ -1,20 +1,25 @@
+using System.Text.Json.Serialization;
 using LogWatcher.Api;
 using LogWatcher.Api.Ingest;
 using LogWatcher.Storage;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Npgsql;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddHealthChecks();
+builder.Services.AddHealthChecks()
+    .AddCheck<PostgresHealthCheck>("postgres", timeout: TimeSpan.FromSeconds(3));
+builder.Services.AddOpenApi(options => options.AddDocumentTransformer<ApiDocumentTransformer>());
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<DatabaseUnavailableHandler>();
 builder.Services.AddRequestDecompression();
 builder.Services.AddSingleton(TimeProvider.System);
 
-// Refuse requests where a required field is missing or null
+// Refuse requests where a required field is missing or null, or where a number is written as text
 builder.Services.ConfigureHttpJsonOptions(options =>
 {
+    options.SerializerOptions.NumberHandling = JsonNumberHandling.Strict;
     options.SerializerOptions.RespectNullableAnnotations = true;
     options.SerializerOptions.RespectRequiredConstructorParameters = true;
 });
@@ -55,7 +60,11 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.UseRequestDecompression();
 
-app.MapHealthChecks("/health");
+// Two separate questions. A database outage makes the API not ready, but restarting it wouldn't help.
+// They skip the API key check, which needs the database.
+app.MapHealthChecks("/health", new HealthCheckOptions { Predicate = _ => false }).ShortCircuit();
+app.MapHealthChecks("/ready").ShortCircuit();
+app.MapOpenApi();
 app.MapIngest();
 
 await app.RunAsync();

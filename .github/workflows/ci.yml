@@ -90,8 +90,15 @@ jobs:
       - name: Start services and wait until healthy
         run: docker compose up -d --wait --wait-timeout 120
 
-      - name: Check Postgres responds
-        run: docker compose exec -T postgres psql -U logwatcher -d logwatcher -c "select 1;"
+      - name: Send a log line and find it in the database
+        run: |
+          key=$(docker compose run --rm -T api keys add ci | grep -o 'lw_.*')
+          curl --fail-with-body --silent --show-error localhost:5164/api/ingest \
+            -H "Authorization: Bearer $key" \
+            -H "Content-Type: application/json" \
+            -d '{ "host": "github", "lines": [{ "level": "info", "message": "Hello from CI" }] }'
+          docker compose exec -T postgres psql -U logwatcher -Atc "select source, message from logs" \
+            | grep -Fx 'ci|Hello from CI'
 
       - name: Show logs on failure
         if: failure()

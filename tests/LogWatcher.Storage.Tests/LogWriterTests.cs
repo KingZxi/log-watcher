@@ -31,7 +31,7 @@ public sealed class LogWriterTests(PostgresFixture postgres)
             Message: "Couldn't open \"café.mp4\" 🎬\n\tat Trimmer.Open()",
             Attributes: new Dictionary<string, string> { ["requestId"] = "a1", ["path"] = "C:\\videos" });
 
-        await new LogWriter(database, Retention).WriteAsync([entry], TestContext.Current.CancellationToken);
+        await new LogWriter(database, Retention).WriteAsync([NewBatch(entry)], TestContext.Current.CancellationToken);
 
         var stored = Assert.Single(await ReadAllAsync(database));
         Assert.Equal(entry with { Attributes = null }, stored with { Attributes = null });
@@ -46,9 +46,9 @@ public sealed class LogWriterTests(PostgresFixture postgres)
         // Ten lines share each timestamp, to check that lines with the same time keep their order
         var entries = Enumerable.Range(0, 100_000)
             .Select(i => Line with { Timestamp = start + TimeSpan.FromSeconds(i / 10), Message = $"Line {i}" })
-            .ToList();
+            .ToArray();
 
-        await new LogWriter(database, Retention).WriteAsync(entries, TestContext.Current.CancellationToken);
+        await new LogWriter(database, Retention).WriteAsync([NewBatch(entries)], TestContext.Current.CancellationToken);
 
         Assert.Equal(entries, await ReadAllAsync(database));
     }
@@ -66,7 +66,7 @@ public sealed class LogWriterTests(PostgresFixture postgres)
             Attributes = new Dictionary<string, string> { ["requestId"] = "a1" },
         };
 
-        await new LogWriter(database, Retention).WriteAsync([Line, bad, Line], TestContext.Current.CancellationToken);
+        await new LogWriter(database, Retention).WriteAsync([NewBatch(Line, bad, Line)], TestContext.Current.CancellationToken);
 
         var stored = await ReadAllAsync(database);
         Assert.Equal(3, stored.Count);
@@ -86,6 +86,47 @@ public sealed class LogWriterTests(PostgresFixture postgres)
     public Task Write_TextWithHalfAnEmoji_IsStoredWithAReplacementCharacter() =>
         AssertStoredAsAsync("cut off \uD83C", "cut off \uFFFD");
 
+    [Fact]
+    public async Task Write_BatchThatIsAlreadySaved_IsSkipped()
+    {
+        await using var database = await CreateDatabaseAsync();
+        var writer = new LogWriter(database, Retention);
+        var batch = NewBatch(Line, Line);
+        var other = NewBatch(Line);
+        await writer.WriteAsync([batch], TestContext.Current.CancellationToken);
+
+        // Once more on its own, then twice next to a new one
+        Assert.Equal([0], await writer.WriteAsync([batch], TestContext.Current.CancellationToken));
+        Assert.Equal([0, 1, 0], await writer.WriteAsync([batch, other, other], TestContext.Current.CancellationToken));
+
+        Assert.Equal(3, (await ReadAllAsync(database)).Count);
+    }
+
+    [Fact]
+    public async Task Write_SameBatchFromSeveralCopiesOfTheApp_IsSavedOnce()
+    {
+        await using var database = await CreateDatabaseAsync();
+        var batch = NewBatch([.. Enumerable.Repeat(Line, 1_000)]);
+
+        var saved = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => new LogWriter(database, Retention)
+            .WriteAsync([batch], TestContext.Current.CancellationToken)));
+
+        Assert.Equal(1_000, saved.Sum(lines => Assert.Single(lines)));
+        Assert.Equal(1_000, (await ReadAllAsync(database)).Count);
+    }
+
+    [Fact]
+    public async Task Write_SameIdFromAnotherSource_IsADifferentBatch()
+    {
+        await using var database = await CreateDatabaseAsync();
+        var batch = NewBatch(Line);
+        var other = batch with { Source = "portfolio", Entries = [Line with { Source = "portfolio" }] };
+
+        Assert.Equal(
+            [1, 1],
+            await new LogWriter(database, Retention).WriteAsync([batch, other], TestContext.Current.CancellationToken));
+    }
+
     private async Task AssertStoredAsAsync(string text, string expected)
     {
         await using var database = await CreateDatabaseAsync();
@@ -97,7 +138,7 @@ public sealed class LogWriterTests(PostgresFixture postgres)
             Attributes = new Dictionary<string, string> { [text] = text },
         };
 
-        await new LogWriter(database, Retention).WriteAsync([Line, bad, Line], TestContext.Current.CancellationToken);
+        await new LogWriter(database, Retention).WriteAsync([NewBatch(Line, bad, Line)], TestContext.Current.CancellationToken);
 
         var stored = await ReadAllAsync(database);
         Assert.Equal(3, stored.Count);
@@ -105,6 +146,9 @@ public sealed class LogWriterTests(PostgresFixture postgres)
         Assert.Equal((expected, expected, expected), (cleaned.Source, cleaned.Host, cleaned.Message));
         Assert.Equal(expected, cleaned.Attributes![expected]);
     }
+
+    private static LogBatch NewBatch(params LogEntry[] entries) =>
+        new(Guid.CreateVersion7(), Line.Source, Now, entries);
 
     private async Task<NpgsqlDataSource> CreateDatabaseAsync()
     {

@@ -35,7 +35,7 @@ builder.Services.AddSingleton(services => new IngestQueue(
 builder.Services.AddSingleton<ApiKeyStore>();
 builder.Services.AddSingleton<LogWriter>();
 builder.Services.AddSingleton<PartitionManager>();
-builder.Services.AddHostedService<PartitionMaintenanceService>();
+builder.Services.AddHostedService<MaintenanceService>();
 builder.Services.AddHostedService<IngestWorker>();
 
 var app = builder.Build();

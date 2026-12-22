@@ -9,7 +9,11 @@ namespace LogWatcher.Api.Ingest;
 /// <summary>A batch of log lines from one machine.</summary>
 /// <param name="Host">The machine that the lines come from.</param>
 /// <param name="Lines">The lines, oldest first.</param>
-public sealed record IngestRequest(string Host, IReadOnlyList<IngestLine> Lines);
+/// <param name="BatchId">
+/// A new id for each batch, and the same one when a batch is sent again, so that it's only saved once.
+/// Left out, a batch that is sent twice is saved twice.
+/// </param>
+public sealed record IngestRequest(string Host, IReadOnlyList<IngestLine> Lines, Guid? BatchId = null);
 
 /// <summary>One line in a batch.</summary>
 /// <param name="Message">The text of the line.</param>
@@ -23,7 +27,7 @@ public sealed record IngestLine(
     IReadOnlyDictionary<string, JsonElement>? Attributes = null);
 
 /// <summary>The answer once a batch is saved.</summary>
-/// <param name="Saved">How many lines were saved.</param>
+/// <param name="Saved">How many lines were saved. 0 if this batch was already saved before.</param>
 public sealed record IngestResponse(int Saved);
 
 /// <summary>
@@ -50,21 +54,24 @@ public static class IngestEndpoint
     private static async Task<Results<Ok<IngestResponse>, ProblemHttpResult>> HandleAsync(
         IngestRequest request, HttpContext context, IngestQueue queue, TimeProvider timeProvider)
     {
-        if (request.Host.Length is 0 or > MaxHostLength)
+        if (FindMistake(request) is { } mistake)
         {
-            return TypedResults.Problem(
-                $"The host needs between 1 and {MaxHostLength} characters.", statusCode: StatusCodes.Status400BadRequest);
+            return TypedResults.Problem(mistake, statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        if (request.Lines.Count == 0)
+        {
+            return TypedResults.Ok(new IngestResponse(0));
         }
 
         // The key decides the source, so an app can't send logs as another one
         var source = context.User.Identity!.Name!;
         var receivedAt = timeProvider.GetUtcNow();
-        var batch = new PendingBatch([.. request.Lines.Select(line => ToEntry(line, source, request.Host, receivedAt))]);
-
-        if (batch.Entries.Count == 0)
-        {
-            return TypedResults.Ok(new IngestResponse(0));
-        }
+        var batch = new PendingBatch(new LogBatch(
+            request.BatchId ?? Guid.NewGuid(),
+            source,
+            receivedAt,
+            [.. request.Lines.Select(line => ToEntry(line, source, request.Host, receivedAt))]));
 
         if (!queue.TryAdd(batch))
         {
@@ -74,14 +81,29 @@ public static class IngestEndpoint
         try
         {
             // The sender deletes its copy when it gets our answer, so only answer once the lines are in Postgres
-            await batch.Saved.WaitAsync(context.RequestAborted);
+            return TypedResults.Ok(new IngestResponse(await batch.Saved.WaitAsync(context.RequestAborted)));
         }
         catch (Exception) when (batch.Saved.IsFaulted)
         {
             return TryAgainLater(context, StatusCodes.Status503ServiceUnavailable, "The logs couldn't be saved.");
         }
+    }
 
-        return TypedResults.Ok(new IngestResponse(batch.Entries.Count));
+    private static string? FindMistake(IngestRequest request)
+    {
+        if (request.Host.Length is 0 or > MaxHostLength)
+        {
+            return $"The host needs between 1 and {MaxHostLength} characters.";
+        }
+
+        // The JSON reader refuses a null field, but not a null inside a list
+        if (request.Lines.Any(line => line is null))
+        {
+            return "A line can't be null.";
+        }
+
+        // Most likely a sender that forgot to set the id. Every batch after its first would be skipped.
+        return request.BatchId == Guid.Empty ? "The batch id can't be all zeros." : null;
     }
 
     private static ProblemHttpResult TryAgainLater(HttpContext context, int statusCode, string detail)

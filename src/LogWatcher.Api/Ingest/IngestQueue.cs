@@ -4,17 +4,20 @@ using LogWatcher.Core;
 namespace LogWatcher.Api.Ingest;
 
 /// <summary>A batch that is waiting to be saved.</summary>
-public sealed class PendingBatch(IReadOnlyList<LogEntry> entries)
+public sealed class PendingBatch(LogBatch batch)
 {
     // Without this option, finishing the batch would run the waiting request on the worker's thread
-    private readonly TaskCompletionSource _saved = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource<int> _saved = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-    public IReadOnlyList<LogEntry> Entries => entries;
+    public LogBatch Batch => batch;
 
-    /// <summary>Completes once the batch is safely in Postgres, or fails if it couldn't be saved.</summary>
-    public Task Saved => _saved.Task;
+    /// <summary>
+    /// Completes once the batch is safely in Postgres, or fails if it couldn't be saved.
+    /// The result is how many lines were saved, or 0 if the batch was already there.
+    /// </summary>
+    public Task<int> Saved => _saved.Task;
 
-    public void MarkSaved() => _saved.TrySetResult();
+    public void MarkSaved(int lines) => _saved.TrySetResult(lines);
 
     public void MarkFailed(Exception exception) => _saved.TrySetException(exception);
 }
@@ -43,12 +46,12 @@ public sealed class IngestQueue(int capacity)
     public async Task<IReadOnlyList<PendingBatch>> TakeAsync(int maxLines, CancellationToken cancellationToken)
     {
         var batches = new List<PendingBatch> { await _channel.Reader.ReadAsync(cancellationToken) };
-        var lines = batches[0].Entries.Count;
+        var lines = batches[0].Batch.Entries.Count;
 
         while (lines < maxLines && _channel.Reader.TryRead(out var batch))
         {
             batches.Add(batch);
-            lines += batch.Entries.Count;
+            lines += batch.Batch.Entries.Count;
         }
 
         return batches;

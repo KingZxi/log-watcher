@@ -65,14 +65,17 @@ public sealed class CrashTests(PostgresFixture postgres)
 
         await api.StartAsync();
         var unanswered = PostAsync(client, batch);
-        await WaitUntilWorkerIsHeldUpAsync(database);
+        await LogsLock.WaitUntilWorkerIsStuckAsync(database);
         await api.KillAsync();
         await Assert.ThrowsAsync<HttpRequestException>(() => unanswered);
 
         // Postgres doesn't know that the API is gone, so it finishes the commit
         await using var resume = new NpgsqlCommand("select pg_advisory_unlock(1)", connection);
         await resume.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
-        await WaitUntilAsync(database, "exists (select from logs)");
+        while ((await CountLinesAsync(database)).Saved == 0)
+        {
+            await Task.Delay(20, TestContext.Current.CancellationToken);
+        }
 
         await api.StartAsync();
         using var repeated = await PostAsync(client, batch);
@@ -94,20 +97,17 @@ public sealed class CrashTests(PostgresFixture postgres)
         using var client = await CreateClientAsync(database, api.Address);
         await api.StartAsync();
 
-        // Hold the worker up by locking the table. It takes the first batch, and the rest wait in the queue.
-        await using var connection = await database.OpenConnectionAsync(TestContext.Current.CancellationToken);
-        await using var transaction = await connection.BeginTransactionAsync(TestContext.Current.CancellationToken);
-        await using var command = new NpgsqlCommand("lock table logs", connection, transaction);
-        await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+        // The worker gets stuck with the first batch, and the rest wait in the queue
+        await using var logsLock = await LogsLock.TakeAsync(database);
         var requests = Enumerable.Range(0, Batches)
             .Select(batch => PostAsync(client, new IngestRequest("laptop", [new IngestLine($"Line {batch}")])))
             .ToList();
-        await WaitUntilWorkerIsHeldUpAsync(database);
+        await LogsLock.WaitUntilWorkerIsStuckAsync(database);
         await Task.Delay(500, TestContext.Current.CancellationToken);
 
         api.SendSigterm();
         await Task.Delay(500, TestContext.Current.CancellationToken);
-        await transaction.CommitAsync(TestContext.Current.CancellationToken);
+        await logsLock.ReleaseAsync();
 
         Assert.All(await Task.WhenAll(requests), response => Assert.Equal(HttpStatusCode.OK, response.StatusCode));
         Assert.Equal(0, await api.WaitForExitAsync());
@@ -134,6 +134,9 @@ public sealed class CrashTests(PostgresFixture postgres)
         await server.StopAsync(TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, await GetStatusAsync(client, "/health"));
         Assert.Equal(HttpStatusCode.ServiceUnavailable, await GetStatusAsync(client, "/ready"));
+        using var refused = await PostAsync(client, new IngestRequest("laptop", [new IngestLine("During the outage")]));
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, refused.StatusCode);
+        Assert.Equal(TimeSpan.FromSeconds(1), refused.Headers.RetryAfter?.Delta);
         await Task.Delay(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
         await server.StartAsync(TestContext.Current.CancellationToken);
         await sending.WaitAsync(TestContext.Current.CancellationToken);
@@ -170,21 +173,6 @@ public sealed class CrashTests(PostgresFixture postgres)
     {
         await using var command = database.CreateCommand(sql);
         await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
-    }
-
-    private static Task WaitUntilWorkerIsHeldUpAsync(NpgsqlDataSource database) => WaitUntilAsync(database, """
-        exists (
-            select from pg_stat_activity
-            where datname = current_database() and wait_event_type = 'Lock')
-        """);
-
-    private static async Task WaitUntilAsync(NpgsqlDataSource database, string condition)
-    {
-        await using var command = database.CreateCommand($"select {condition}");
-        while (await command.ExecuteScalarAsync(TestContext.Current.CancellationToken) is not true)
-        {
-            await Task.Delay(20, TestContext.Current.CancellationToken);
-        }
     }
 
     private static async Task WaitForLinesAsync(NpgsqlDataSource database, int lines, Task sending)

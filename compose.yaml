@@ -32,6 +32,7 @@ services:
         Database=${POSTGRES_DB:-logwatcher};
         Username=${POSTGRES_USER:-logwatcher};
         Password=${POSTGRES_PASSWORD:-logwatcher};
+        Maximum Pool Size=50;
         GSS Encryption Mode=Disable
       RetentionDays: ${RETENTION_DAYS:-14}
     ports:
@@ -39,6 +40,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    # Enough for 100 open requests of the biggest size, which is as many as the API accepts
+    mem_limit: 512m
     # The API takes up to 30 seconds to save the logs it already has. Docker would kill it after 10.
     stop_grace_period: 35s
     healthcheck:

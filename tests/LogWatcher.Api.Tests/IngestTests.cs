@@ -181,31 +181,47 @@ public sealed class IngestTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task Ingest_WhenTheQueueIsFull_AsksTheSenderToWait()
+    public async Task Ingest_WhenTooManyRequestsAreOpen_RefusesMoreWithoutReadingThem()
     {
         await using var database = await postgres.CreateDatabaseAsync();
         await using var api = new ApiFactory(database, Now, queueCapacity: 1);
         using var client = await api.CreateClientForAsync("trimmer");
-        const string Body = """{ "host": "laptop", "lines": [{ "message": "hello" }] }""";
 
-        // Hold the worker up by locking the table. It takes the first batch, and the second fills the queue.
-        await using var connection = await database.OpenConnectionAsync(TestContext.Current.CancellationToken);
-        await using var transaction = await LockLogsAsync(connection);
-        var first = PostAsync(client, Body);
-        await Task.Delay(500, TestContext.Current.CancellationToken);
-        var second = PostAsync(client, Body);
-        await Task.Delay(500, TestContext.Current.CancellationToken);
+        // The first request stays open while the worker is stuck
+        await using var logsLock = await LogsLock.TakeAsync(database);
+        var first = PostAsync(client, BodyWithId);
+        await LogsLock.WaitUntilWorkerIsStuckAsync(database);
 
-        using var refused = await PostAsync(client, Body);
+        // Reading this one would make it a 400
+        using var refused = await PostAsync(client, "not json");
 
         Assert.Equal(HttpStatusCode.TooManyRequests, refused.StatusCode);
         Assert.Equal(TimeSpan.FromSeconds(1), refused.Headers.RetryAfter?.Delta);
         Assert.False(first.IsCompleted);
 
-        await transaction.CommitAsync(TestContext.Current.CancellationToken);
+        await logsLock.ReleaseAsync();
         Assert.Equal(HttpStatusCode.OK, (await first).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await second).StatusCode);
-        Assert.Equal(2, await CountAsync(database, "count(*)"));
+        Assert.Equal(1, await CountAsync(database, "count(*)"));
+    }
+
+    [Fact]
+    public async Task Ingest_WhenSendersGaveUpButTheirBatchesFillTheQueue_AsksTheNextOneToWait()
+    {
+        await using var database = await postgres.CreateDatabaseAsync();
+        await using var api = new ApiFactory(database, Now, queueCapacity: 1);
+        using var impatient = await api.CreateClientForAsync("trimmer");
+        impatient.Timeout = TimeSpan.FromSeconds(2);
+        const string Body = """{ "host": "laptop", "lines": [{ "message": "hello" }] }""";
+
+        // The worker gets stuck with the first batch, and the second one fills the queue
+        await using var logsLock = await LogsLock.TakeAsync(database);
+        await Assert.ThrowsAsync<TaskCanceledException>(() => PostAsync(impatient, Body));
+        await Assert.ThrowsAsync<TaskCanceledException>(() => PostAsync(impatient, Body));
+
+        using var refused = await PostAsync(impatient, Body);
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, refused.StatusCode);
+        Assert.Equal(TimeSpan.FromSeconds(1), refused.Headers.RetryAfter?.Delta);
     }
 
     [Fact]
@@ -234,16 +250,15 @@ public sealed class IngestTests(PostgresFixture postgres)
         using var client = await api.CreateClientForAsync("trimmer");
         await ExecuteAsync(database, "alter table logs add check (message <> 'refused')");
 
-        // Hold the worker up by locking the table, so that the next batches are saved together
-        await using var connection = await database.OpenConnectionAsync(TestContext.Current.CancellationToken);
-        await using var transaction = await LockLogsAsync(connection);
+        // The worker gets stuck with the first batch, so the rest are saved together afterwards
+        await using var logsLock = await LogsLock.TakeAsync(database);
         string[] messages = ["first", "good", "refused", "also good"];
         var requests = messages
             .Select(message => client.PostAsJsonAsync(
                 Url, new IngestRequest("laptop", [new IngestLine(message)]), TestContext.Current.CancellationToken))
             .ToList();
         await Task.Delay(500, TestContext.Current.CancellationToken);
-        await transaction.CommitAsync(TestContext.Current.CancellationToken);
+        await logsLock.ReleaseAsync();
 
         Assert.Equal(
             [HttpStatusCode.OK, HttpStatusCode.OK, HttpStatusCode.ServiceUnavailable, HttpStatusCode.OK],
@@ -273,16 +288,15 @@ public sealed class IngestTests(PostgresFixture postgres)
         await using var database = await postgres.CreateDatabaseAsync();
         await using var api = new ApiFactory(database, Now);
         using var impatient = await api.CreateClientForAsync("trimmer");
-        impatient.Timeout = TimeSpan.FromMilliseconds(500);
+        impatient.Timeout = TimeSpan.FromSeconds(2);
         using var client = await api.CreateClientForAsync("trimmer");
 
-        // Hold the worker up by locking the table, for longer than the sender is willing to wait
-        await using var connection = await database.OpenConnectionAsync(TestContext.Current.CancellationToken);
-        await using var transaction = await LockLogsAsync(connection);
+        // Saving takes longer than the sender is willing to wait
+        await using var logsLock = await LogsLock.TakeAsync(database);
         await Assert.ThrowsAsync<TaskCanceledException>(() => PostAsync(impatient, BodyWithId));
 
         var again = PostAndReadAsync(client, BodyWithId);
-        await transaction.CommitAsync(TestContext.Current.CancellationToken);
+        await logsLock.ReleaseAsync();
 
         Assert.Equal("""{"saved":0}""", await again);
         Assert.Equal(1, await CountAsync(database, "count(*)"));
@@ -313,15 +327,6 @@ public sealed class IngestTests(PostgresFixture postgres)
         content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
         content.Headers.ContentEncoding.Add("gzip");
         return content;
-    }
-
-    /// <summary>Stops the worker from saving anything until the transaction ends.</summary>
-    private static async Task<NpgsqlTransaction> LockLogsAsync(NpgsqlConnection connection)
-    {
-        var transaction = await connection.BeginTransactionAsync(TestContext.Current.CancellationToken);
-        await using var command = new NpgsqlCommand("lock table logs", connection, transaction);
-        await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
-        return transaction;
     }
 
     private static async Task ExecuteAsync(NpgsqlDataSource database, string sql)

@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using System.Threading.RateLimiting;
 using LogWatcher.Api;
 using LogWatcher.Api.Ingest;
 using LogWatcher.Storage;
@@ -11,7 +12,14 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddHealthChecks()
     .AddCheck<PostgresHealthCheck>("postgres", timeout: TimeSpan.FromSeconds(3));
 builder.Services.AddOpenApi(options => options.AddDocumentTransformer<ApiDocumentTransformer>());
-builder.Services.AddProblemDetails();
+builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = context =>
+{
+    // Both mean "not right now", so tell the sender when to try again
+    if (context.ProblemDetails.Status is StatusCodes.Status429TooManyRequests or StatusCodes.Status503ServiceUnavailable)
+    {
+        context.HttpContext.Response.Headers.RetryAfter = "1";
+    }
+});
 builder.Services.AddExceptionHandler<DatabaseUnavailableHandler>();
 builder.Services.AddRequestDecompression();
 builder.Services.AddSingleton(TimeProvider.System);
@@ -26,6 +34,19 @@ builder.Services.ConfigureHttpJsonOptions(options =>
 
 // By default a broken request is a 400 in production but a 500 in development
 builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = false);
+
+// A request stays open until its lines are saved, so when saving is slow the open requests pile up.
+// Past the limit they're turned away before they're read, or each one would take up memory.
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy(IngestEndpoint.OpenRequestsPolicy, context => RateLimitPartition.GetConcurrencyLimiter(
+        partitionKey: IngestEndpoint.OpenRequestsPolicy,
+        _ => new ConcurrencyLimiterOptions
+        {
+            PermitLimit = context.RequestServices.GetRequiredService<IngestQueue>().Capacity,
+        }));
+});
 
 builder.Services.AddAuthorization();
 builder.Services.AddAuthentication(ApiKeyAuthenticationHandler.SchemeName)
@@ -56,6 +77,7 @@ if (args is ["keys", .. var keysArguments])
 
 app.UseExceptionHandler();
 app.UseStatusCodePages();
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseRequestDecompression();

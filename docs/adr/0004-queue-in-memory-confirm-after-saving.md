@@ -22,6 +22,7 @@ A request is only answered once its lines are committed to Postgres. Until then 
 
 - One process to run, and no broker to look after.
 - The queue has a fixed size. When it's full the API answers `429 Too Many Requests`, and the sender waits and tries again. A slow database can't make the API run out of memory.
+- A request holds its lines in memory for as long as it's open, so the number of open requests has the same limit as the queue. The rest are turned away before they're read.
 - Each request stays open while its lines are saved, usually for a few milliseconds.
 - A batch can be saved and the answer still get lost on the way back, so senders will sometimes repeat a batch. The API has to recognise repeats.
 - Service Bus can replace the queue later. The worker only needs something to take batches from.

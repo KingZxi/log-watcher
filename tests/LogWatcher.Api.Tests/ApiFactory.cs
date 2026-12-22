@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Time.Testing;
 using Npgsql;
 
@@ -16,6 +17,9 @@ public sealed class ApiFactory(NpgsqlDataSource database, DateTimeOffset now, in
     : WebApplicationFactory<Program>
 {
     public FakeTimeProvider Clock { get; } = new(now);
+
+    /// <summary>What the API has logged so far.</summary>
+    public IReadOnlyList<FakeLogRecord> Logs => Services.GetFakeLogCollector().GetSnapshot();
 
     /// <summary>Creates a client that sends a new API key for the given source.</summary>
     public async Task<HttpClient> CreateClientForAsync(string source)
@@ -32,6 +36,8 @@ public sealed class ApiFactory(NpgsqlDataSource database, DateTimeOffset now, in
         builder.UseSetting("ConnectionStrings:Postgres", database.ConnectionString);
         builder.UseSetting("RetentionDays", "2");
         builder.UseSetting("IngestQueueCapacity", $"{queueCapacity}");
-        builder.ConfigureTestServices(services => services.AddSingleton<TimeProvider>(Clock));
+        builder.ConfigureTestServices(services => services
+            .AddSingleton<TimeProvider>(Clock)
+            .AddFakeLogging());
     }
 }

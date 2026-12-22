@@ -15,9 +15,10 @@ public sealed partial class IngestWorker(IngestQueue queue, LogWriter writer, IL
         while (!stoppingToken.IsCancellationRequested)
         {
             var batches = await queue.TakeAsync(MaxLinesPerWrite, stoppingToken);
+            IReadOnlyList<int> savedLines;
             try
             {
-                await writer.WriteAsync(batches.SelectMany(batch => batch.Entries), stoppingToken);
+                savedLines = await writer.WriteAsync([.. batches.Select(batch => batch.Batch)], stoppingToken);
             }
             catch (Exception exception) when (!stoppingToken.IsCancellationRequested)
             {
@@ -31,9 +32,9 @@ public sealed partial class IngestWorker(IngestQueue queue, LogWriter writer, IL
                 continue;
             }
 
-            foreach (var batch in batches)
+            foreach (var (batch, lines) in batches.Zip(savedLines))
             {
-                batch.MarkSaved();
+                batch.MarkSaved(lines);
             }
         }
     }

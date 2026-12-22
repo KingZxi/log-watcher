@@ -67,6 +67,8 @@ curl localhost:5164/api/ingest \
 
 It answers `{"saved":1}` once the line is in the database.
 
+If there's no answer, send the same batch again. Give each batch its own `"batchId"` (any UUID) and it's only saved once, however many times it's sent.
+
 ## Building
 
 .NET services (needs the .NET 10 SDK, and Docker running for the database tests):

@@ -15,6 +15,10 @@ public sealed class IngestTests(PostgresFixture postgres)
     private static readonly DateTimeOffset Now = new(2026, 12, 22, 9, 30, 0, TimeSpan.Zero);
     private static readonly Uri Url = new("/api/ingest", UriKind.Relative);
 
+    private const string BodyWithId = """
+        { "batchId": "0199f2a4-6d0e-7c31-9a55-3f1f0c2b7d10", "host": "laptop", "lines": [{ "message": "hello" }] }
+        """;
+
     [Fact]
     public async Task Ingest_SavesEveryLineBeforeAnswering()
     {
@@ -102,10 +106,15 @@ public sealed class IngestTests(PostgresFixture postgres)
     [InlineData("null")]
     [InlineData("""{ "lines": [] }""")]
     [InlineData("""{ "host": "", "lines": [{ "message": "hello" }] }""")]
+    [InlineData("""{ "host": "laptop", "lines": [null] }""")]
     [InlineData("""{ "host": "laptop", "lines": [{ "level": "info" }] }""")]
     [InlineData("""{ "host": "laptop", "lines": [{ "message": null }] }""")]
     [InlineData("""{ "host": "laptop", "lines": [{ "message": "hello", "timestamp": "yesterday" }] }""")]
     [InlineData("""{ "host": "laptop", "lines": [{ "message": "half an emoji \ud83c" }] }""")]
+    [InlineData("""{ "batchId": "7", "host": "laptop", "lines": [{ "message": "hello" }] }""")]
+    [InlineData("""
+        { "batchId": "00000000-0000-0000-0000-000000000000", "host": "laptop", "lines": [{ "message": "hello" }] }
+        """)]
     public async Task Ingest_WithABrokenRequest_IsRefusedWithoutSavingAnything(string body)
     {
         await using var database = await postgres.CreateDatabaseAsync();
@@ -207,17 +216,62 @@ public sealed class IngestTests(PostgresFixture postgres)
         await using var database = await postgres.CreateDatabaseAsync();
         await using var api = new ApiFactory(database, Now);
         using var client = await api.CreateClientForAsync("trimmer");
-        const string Body = """{ "host": "laptop", "lines": [{ "message": "hello" }] }""";
 
         await ExecuteAsync(database, "alter table logs rename to hidden");
-        using var failed = await PostAsync(client, Body);
+        using var failed = await PostAsync(client, BodyWithId);
         await ExecuteAsync(database, "alter table hidden rename to logs");
-        using var retried = await PostAsync(client, Body);
+        using var retried = await PostAsync(client, BodyWithId);
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, failed.StatusCode);
         Assert.Equal(TimeSpan.FromSeconds(1), failed.Headers.RetryAfter?.Delta);
         Assert.Equal(HttpStatusCode.OK, retried.StatusCode);
         Assert.Equal(1, await CountAsync(database, "count(*)"));
+    }
+
+    [Fact]
+    public async Task Ingest_SameBatchSentAgain_IsOnlySavedOnce()
+    {
+        await using var database = await postgres.CreateDatabaseAsync();
+        await using var api = new ApiFactory(database, Now);
+        using var trimmer = await api.CreateClientForAsync("trimmer");
+        using var portfolio = await api.CreateClientForAsync("portfolio");
+
+        Assert.Equal("""{"saved":1}""", await PostAndReadAsync(trimmer, BodyWithId));
+        Assert.Equal("""{"saved":0}""", await PostAndReadAsync(trimmer, BodyWithId));
+        Assert.Equal("""{"saved":1}""", await PostAndReadAsync(portfolio, BodyWithId));
+
+        Assert.Equal(1, await CountAsync(database, "count(*) filter (where source = 'trimmer')"));
+        Assert.Equal(1, await CountAsync(database, "count(*) filter (where source = 'portfolio')"));
+    }
+
+    [Fact]
+    public async Task Ingest_SenderGivesUpWaitingAndSendsAgain_IsOnlySavedOnce()
+    {
+        await using var database = await postgres.CreateDatabaseAsync();
+        await using var api = new ApiFactory(database, Now);
+        using var impatient = await api.CreateClientForAsync("trimmer");
+        impatient.Timeout = TimeSpan.FromMilliseconds(500);
+        using var client = await api.CreateClientForAsync("trimmer");
+
+        // Hold the worker up by locking the table, for longer than the sender is willing to wait
+        await using var connection = await database.OpenConnectionAsync(TestContext.Current.CancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(TestContext.Current.CancellationToken);
+        await using var command = new NpgsqlCommand("lock table logs", connection, transaction);
+        await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+        await Assert.ThrowsAsync<TaskCanceledException>(() => PostAsync(impatient, BodyWithId));
+
+        var again = PostAndReadAsync(client, BodyWithId);
+        await transaction.CommitAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal("""{"saved":0}""", await again);
+        Assert.Equal(1, await CountAsync(database, "count(*)"));
+    }
+
+    private static async Task<string> PostAndReadAsync(HttpClient client, string json)
+    {
+        using var response = await PostAsync(client, json);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
     }
 
     private static async Task<HttpResponseMessage> PostAsync(HttpClient client, string json)

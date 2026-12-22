@@ -2,7 +2,7 @@ using Npgsql;
 
 namespace LogWatcher.Api.Tests;
 
-public sealed class PartitionMaintenanceTests(PostgresFixture postgres)
+public sealed class MaintenanceTests(PostgresFixture postgres)
 {
     private static readonly DateTimeOffset Now = new(2026, 12, 22, 9, 30, 0, TimeSpan.Zero);
 
@@ -28,6 +28,26 @@ public sealed class PartitionMaintenanceTests(PostgresFixture postgres)
         api.Clock.Advance(TimeSpan.FromDays(1));
 
         await WaitForPartitionsAsync(database, ("logs_20261221", "logs_20261230", 10));
+    }
+
+    [Fact]
+    public async Task Startup_ForgetsBatchesThatArePastRetention()
+    {
+        await using var database = await postgres.CreateMigratedDatabaseAsync();
+        await using (var command = database.CreateCommand("""
+            insert into ingested_batches (source, batch_id, received_at) values
+                ('expired', uuidv7(), '2026-12-19T23:59:59Z'),
+                ('kept', uuidv7(), '2026-12-20T00:00:00Z')
+            """))
+        {
+            await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+        }
+
+        await using var api = new ApiFactory(database, Now);
+        api.StartServer();
+
+        await using var query = database.CreateCommand("select string_agg(source, ',') from ingested_batches");
+        Assert.Equal("kept", await query.ExecuteScalarAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]

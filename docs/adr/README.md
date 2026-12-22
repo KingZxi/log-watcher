@@ -8,3 +8,4 @@ Short notes on the decisions that shaped Log Watcher, why they were made and wha
 | [2](0002-partition-logs-by-day.md) | Partition logs by day | Accepted |
 | [3](0003-write-logs-with-copy.md) | Write logs with COPY | Accepted |
 | [4](0004-queue-in-memory-confirm-after-saving.md) | Queue logs in memory and confirm them after saving | Accepted |
+| [5](0005-recognise-repeated-batches.md) | Recognise repeated batches by their id | Accepted |

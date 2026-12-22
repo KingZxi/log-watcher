@@ -6,3 +6,4 @@ Short notes on the decisions that shaped Log Watcher, why they were made and wha
 | --- | --- | --- |
 | [1](0001-single-user.md) | Log Watcher is single-user in v1 | Accepted |
 | [2](0002-partition-logs-by-day.md) | Partition logs by day | Accepted |
+| [3](0003-write-logs-with-copy.md) | Write logs with COPY | Accepted |

@@ -44,6 +44,9 @@ public static class IngestEndpoint
     /// <summary>The attribute that says how long a message was before it was cut.</summary>
     public const string OriginalLengthAttribute = "original_length";
 
+    /// <summary>The rate limiting policy that decides how many requests can be open at once.</summary>
+    public const string OpenRequestsPolicy = "ingest";
+
     private const int MaxHostLength = 255;
 
     public static void MapIngest(this IEndpointRouteBuilder endpoints) => endpoints
@@ -55,6 +58,7 @@ public static class IngestEndpoint
             If there's no answer, or it's a 429 or 503, send the same batch again with the same `batchId`.
             """)
         .RequireAuthorization()
+        .RequireRateLimiting(OpenRequestsPolicy)
         .WithMetadata(new RequestSizeLimitAttribute(MaxRequestBytes))
         .ProducesProblem(StatusCodes.Status400BadRequest)
         .ProducesProblem(StatusCodes.Status401Unauthorized)
@@ -86,7 +90,9 @@ public static class IngestEndpoint
 
         if (!queue.TryAdd(batch))
         {
-            return TryAgainLater(context, StatusCodes.Status429TooManyRequests, "Too many logs are waiting to be saved.");
+            // Only happens if senders gave up waiting, because their requests are gone but their batches aren't
+            return TypedResults.Problem(
+                "Too many logs are waiting to be saved.", statusCode: StatusCodes.Status429TooManyRequests);
         }
 
         try
@@ -96,7 +102,8 @@ public static class IngestEndpoint
         }
         catch (Exception) when (batch.Saved.IsFaulted)
         {
-            return TryAgainLater(context, StatusCodes.Status503ServiceUnavailable, "The logs couldn't be saved.");
+            return TypedResults.Problem(
+                "The logs couldn't be saved.", statusCode: StatusCodes.Status503ServiceUnavailable);
         }
     }
 
@@ -115,12 +122,6 @@ public static class IngestEndpoint
 
         // Most likely a sender that forgot to set the id. Every batch after its first would be skipped.
         return request.BatchId == Guid.Empty ? "The batch id can't be all zeros." : null;
-    }
-
-    private static ProblemHttpResult TryAgainLater(HttpContext context, int statusCode, string detail)
-    {
-        context.Response.Headers.RetryAfter = "1";
-        return TypedResults.Problem(detail, statusCode: statusCode);
     }
 
     private static LogEntry ToEntry(IngestLine line, string source, string host, DateTimeOffset receivedAt)

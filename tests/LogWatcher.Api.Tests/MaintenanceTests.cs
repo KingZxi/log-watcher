@@ -50,7 +50,7 @@ public sealed class MaintenanceTests(PostgresFixture postgres)
         Assert.Equal("kept", await query.ExecuteScalarAsync(TestContext.Current.CancellationToken));
     }
 
-    [Fact]
+    [Fact(Timeout = 30_000)]
     public async Task EveryHour_WhenARunFails_TriesAgainTheNextHour()
     {
         await using var database = await postgres.CreateDatabaseAsync();
@@ -63,7 +63,10 @@ public sealed class MaintenanceTests(PostgresFixture postgres)
         }
 
         api.Clock.Advance(TimeSpan.FromDays(1));
-        await Task.Delay(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
+        while (!api.Logs.Any(record => record.Message.StartsWith("Maintenance failed", StringComparison.Ordinal)))
+        {
+            await Task.Delay(50, TestContext.Current.CancellationToken);
+        }
 
         await using (var command = database.CreateCommand("alter table hidden rename to logs"))
         {

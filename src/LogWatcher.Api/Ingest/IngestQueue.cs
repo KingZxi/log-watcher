@@ -31,6 +31,9 @@ public sealed class IngestQueue(int capacity)
     private readonly Channel<PendingBatch> _channel = Channel.CreateBounded<PendingBatch>(
         new BoundedChannelOptions(capacity) { SingleReader = true });
 
+    /// <summary>How many batches fit in the queue.</summary>
+    public int Capacity => capacity;
+
     /// <summary>Adds a batch if there's room, without waiting.</summary>
     /// <returns>False if the queue is full.</returns>
     public bool TryAdd(PendingBatch batch) => _channel.Writer.TryWrite(batch);

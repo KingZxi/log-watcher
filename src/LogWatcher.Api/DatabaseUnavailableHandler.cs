@@ -22,7 +22,6 @@ public sealed partial class DatabaseUnavailableHandler(
         LogDatabaseUnavailable(exception.Message);
 
         httpContext.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
-        httpContext.Response.Headers.RetryAfter = "1";
         await problemDetails.TryWriteAsync(new ProblemDetailsContext
         {
             HttpContext = httpContext,

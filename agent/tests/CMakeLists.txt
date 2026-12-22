@@ -3,8 +3,8 @@ include(FetchContent)
 # Use an installed GoogleTest if there is one, otherwise download it.
 FetchContent_Declare(
     googletest
-    URL https://github.com/google/googletest/archive/refs/tags/v1.15.2.tar.gz
-    DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+    GIT_REPOSITORY https://github.com/google/googletest.git
+    GIT_TAG 063de7e9578f82b369302001269680b4b1553359 # v1.18.0
     FIND_PACKAGE_ARGS NAMES GTest)
 set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
 set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)

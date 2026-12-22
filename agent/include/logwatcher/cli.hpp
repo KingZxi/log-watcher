@@ -7,7 +7,7 @@
 namespace logwatcher {
 
 struct CliOptions {
-    std::string config_path = "logwatcher.yaml";
+    std::string config_path = "logwatcher.json";
     bool show_version = false;
     bool show_help = false;
 };

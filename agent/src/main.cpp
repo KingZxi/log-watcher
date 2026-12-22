@@ -26,8 +26,6 @@ int main(int argc, char* argv[])
         return 0;
     }
 
-    std::cout << "logwatcher-agent " << logwatcher::kVersion
-              << " (config: " << options->config_path << ")\n"
-              << "Tailing is not implemented yet.\n";
-    return 0;
+    std::cerr << "error: tailing is not implemented yet\n";
+    return 1;
 }

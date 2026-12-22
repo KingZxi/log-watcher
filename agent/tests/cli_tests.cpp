@@ -10,7 +10,7 @@ TEST(ParseCli, UsesDefaultsWithNoArguments)
     const auto options = parse_cli({}, error);
 
     ASSERT_TRUE(options.has_value());
-    EXPECT_EQ(options->config_path, "logwatcher.yaml");
+    EXPECT_EQ(options->config_path, "logwatcher.json");
     EXPECT_FALSE(options->show_version);
     EXPECT_FALSE(options->show_help);
 }
@@ -18,19 +18,19 @@ TEST(ParseCli, UsesDefaultsWithNoArguments)
 TEST(ParseCli, ReadsConfigPath)
 {
     std::string error;
-    const auto options = parse_cli({"--config", "/etc/logwatcher/agent.yaml"}, error);
+    const auto options = parse_cli({"--config", "/etc/logwatcher/agent.json"}, error);
 
     ASSERT_TRUE(options.has_value());
-    EXPECT_EQ(options->config_path, "/etc/logwatcher/agent.yaml");
+    EXPECT_EQ(options->config_path, "/etc/logwatcher/agent.json");
 }
 
 TEST(ParseCli, AcceptsShortFlags)
 {
     std::string error;
-    const auto options = parse_cli({"-c", "agent.yaml", "-v"}, error);
+    const auto options = parse_cli({"-c", "agent.json", "-v"}, error);
 
     ASSERT_TRUE(options.has_value());
-    EXPECT_EQ(options->config_path, "agent.yaml");
+    EXPECT_EQ(options->config_path, "agent.json");
     EXPECT_TRUE(options->show_version);
 }
 

@@ -24,7 +24,7 @@ Later: Azure deployment with Terraform, Azure Service Bus, alerting (uptime and 
 
 ```
 agent/          C++ log agent
-src/            .NET services (API, storage, web UI)
+src/            .NET services (API and storage, web UI to come)
 tests/          unit and integration tests
 docs/           architecture notes and decision records
 ```
@@ -45,8 +45,8 @@ For now this starts PostgreSQL 18 on `localhost:5432` (user, password and databa
 .NET services (needs the .NET 10 SDK):
 
 ```
-dotnet build LogWatcher.slnx
-dotnet test LogWatcher.slnx
+dotnet build
+dotnet test
 ```
 
 C++ agent (needs CMake 3.25+ and Ninja):

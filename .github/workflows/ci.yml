@@ -10,16 +10,17 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # Only cancel superseded PR runs, so every commit on main gets a full run
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   dotnet:
     name: .NET build and test
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-dotnet@v5
+      - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
 
@@ -29,32 +30,44 @@ jobs:
       - name: Build
         run: dotnet build LogWatcher.slnx -c Release --no-restore
 
+      - name: Check formatting
+        run: dotnet format LogWatcher.slnx --no-restore --verify-no-changes
+
       - name: Test
-        run: dotnet test LogWatcher.slnx -c Release --no-build --logger "trx;LogFileName=results.trx"
+        run: dotnet test -c Release --no-build --report-xunit-trx --report-xunit-trx-filename results.trx
 
       - name: Upload test results
         if: always()
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: dotnet-test-results
-          path: tests/**/TestResults/*.trx
+          path: "**/TestResults/*.trx"
           if-no-files-found: ignore
 
   agent:
-    name: Agent (${{ matrix.preset }})
+    name: Agent (${{ matrix.name }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        preset: [debug, asan]
+        include:
+          - { name: gcc, preset: debug, cxx: g++ }
+          - { name: clang, preset: debug, cxx: clang++ }
+          - { name: sanitizers, preset: asan, cxx: g++ }
+    env:
+      CXX: ${{ matrix.cxx }}
     defaults:
       run:
         working-directory: agent
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Install Ninja
         run: sudo apt-get update && sudo apt-get install -y ninja-build
+
+      - name: Check formatting
+        if: matrix.name == 'gcc'
+        run: git ls-files '*.cpp' '*.hpp' | xargs clang-format --dry-run --Werror
 
       - name: Configure
         run: cmake --preset ${{ matrix.preset }}
@@ -69,7 +82,7 @@ jobs:
     name: Compose stack starts
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Validate compose file
         run: docker compose config --quiet

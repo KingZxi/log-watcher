@@ -42,7 +42,7 @@ For now this starts PostgreSQL 18 on `localhost:5432` (user, password and databa
 
 ## Building
 
-.NET services (needs the .NET 10 SDK):
+.NET services (needs the .NET 10 SDK, and Docker running for the database tests):
 
 ```
 dotnet build

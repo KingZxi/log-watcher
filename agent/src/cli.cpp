@@ -33,7 +33,7 @@ std::string usage()
     return "Usage: logwatcher-agent [options]\n"
            "\n"
            "Options:\n"
-           "  -c, --config <path>  Config file (default: logwatcher.yaml)\n"
+           "  -c, --config <path>  Config file (default: logwatcher.json)\n"
            "  -v, --version        Print the version and exit\n"
            "  -h, --help           Show this help\n";
 }

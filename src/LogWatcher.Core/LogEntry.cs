@@ -7,5 +7,5 @@ public sealed record LogEntry(
     DateTimeOffset Timestamp,
     string Source,
     string Host,
-    LogLevel Level,
+    LogSeverity Severity,
     string Message);

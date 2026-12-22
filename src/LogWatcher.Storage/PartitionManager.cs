@@ -8,6 +8,9 @@ namespace LogWatcher.Storage;
 /// </summary>
 public sealed class PartitionManager(NpgsqlDataSource dataSource)
 {
+    // Any number works, as long as nothing else in this database uses it
+    private const long LockId = 5_164_002;
+
     /// <summary>
     /// Creates a partition for every day from <paramref name="firstDay"/> to <paramref name="lastDay"/>,
     /// both included. Days that already have one are left alone.
@@ -78,6 +81,10 @@ public sealed class PartitionManager(NpgsqlDataSource dataSource)
         // Adding or dropping a partition locks the whole logs table. If a long search is in the way,
         // give up instead of waiting, because new logs would have to queue behind us.
         batch.BatchCommands.Add(new NpgsqlBatchCommand("set local lock_timeout = '3s'"));
+
+        // One copy of the app at a time, because "if not exists" still fails if two create the same table together
+        batch.BatchCommands.Add(new NpgsqlBatchCommand($"select pg_advisory_xact_lock({LockId})"));
+
         foreach (var statement in statements)
         {
             batch.BatchCommands.Add(new NpgsqlBatchCommand(statement));

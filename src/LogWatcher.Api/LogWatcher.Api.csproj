@@ -1,5 +1,15 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
+  <PropertyGroup>
+    <!-- Puts the doc comments in the OpenAPI document. Not everything public needs one (CS1591). -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\LogWatcher.Core\LogWatcher.Core.csproj" />
     <ProjectReference Include="..\LogWatcher.Storage\LogWatcher.Storage.csproj" />

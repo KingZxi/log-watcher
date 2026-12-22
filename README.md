@@ -34,24 +34,15 @@ docs/           architecture notes and decision records
 Needs Docker with Compose v2.
 
 ```
-cp .env.example .env   # optional, defaults work
 docker compose up -d
 ```
 
-For now this starts PostgreSQL 18 on `localhost:5432` (user, password and database are all `logwatcher`). The API, worker and UI join the compose file as they're built.
-
-To run the API against it:
-
-```
-dotnet run --project src/LogWatcher.Api
-```
-
-It creates its tables on first start. Logs are kept for 14 days, which you can change with the `RetentionDays` setting.
+This starts PostgreSQL and the API, which creates its tables by itself. To change ports, passwords or how long logs are kept (14 days), copy `.env.example` to `.env` and edit it.
 
 Each app that sends logs needs its own API key:
 
 ```
-dotnet run --project src/LogWatcher.Api -- keys add my-app
+docker compose run --rm api keys add my-app
 ```
 
 `keys list` shows them all, and `keys revoke <id>` stops one from working.
@@ -69,6 +60,8 @@ It answers `{"saved":1}` once the line is in the database.
 
 If there's no answer, send the same batch again. Give each batch its own `"batchId"` (any UUID) and it's only saved once, however many times it's sent.
 
+The full API is described at `/openapi/v1.json`. `/health` says whether the API is running, and `/ready` whether it can reach the database as well.
+
 ## Building
 
 .NET services (needs the .NET 10 SDK, and Docker running for the database tests):
@@ -76,6 +69,13 @@ If there's no answer, send the same batch again. Give each batch its own `"batch
 ```
 dotnet build
 dotnet test
+```
+
+To run the API outside Docker, start only the database first:
+
+```
+docker compose up -d postgres
+dotnet run --project src/LogWatcher.Api
 ```
 
 C++ agent (needs CMake 3.25+ and Ninja):

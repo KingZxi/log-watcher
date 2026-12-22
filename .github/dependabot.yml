@@ -25,6 +25,15 @@ updates:
       actions:
         patterns: ["*"]
 
+  - package-ecosystem: docker
+    directory: /src/LogWatcher.Api
+    schedule:
+      interval: monthly
+    ignore:
+      # These follow the .NET version as well
+      - dependency-name: "dotnet/*"
+        update-types: ["version-update:semver-major"]
+
   - package-ecosystem: docker-compose
     directory: /
     schedule:

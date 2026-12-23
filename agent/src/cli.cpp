@@ -6,19 +6,20 @@ std::optional<CliOptions> parse_cli(const std::vector<std::string>& args, std::s
 {
     CliOptions options;
 
-    for (std::size_t i = 0; i < args.size(); ++i) {
-        const std::string& arg = args[i];
+    auto next = args.begin();
+    while (next != args.end()) {
+        const std::string& arg = *next++;
 
         if (arg == "-h" || arg == "--help") {
             options.show_help = true;
         } else if (arg == "-v" || arg == "--version") {
             options.show_version = true;
         } else if (arg == "-c" || arg == "--config") {
-            if (i + 1 >= args.size()) {
+            if (next == args.end()) {
                 error = "missing value for " + arg;
                 return std::nullopt;
             }
-            options.config_path = args[++i];
+            options.config_path = *next++;
         } else {
             error = "unknown argument: " + arg;
             return std::nullopt;

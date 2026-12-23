@@ -86,7 +86,7 @@ dotnet run --project src/LogWatcher.Api
 dotnet run --project src/LogWatcher.Web
 ```
 
-C++ agent (needs CMake 3.25+ and Ninja):
+C++ agent (needs CMake 3.25+ and Ninja, or Visual Studio on Windows):
 
 ```
 cd agent
@@ -94,6 +94,8 @@ cmake --preset debug
 cmake --build --preset debug
 ctest --preset debug
 ```
+
+On Windows, use `windows` instead of `debug`.
 
 ## License
 

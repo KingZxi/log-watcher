@@ -1,0 +1,134 @@
+#include "logwatcher/config.hpp"
+
+#include "logwatcher/utf8.hpp"
+
+#include <algorithm>
+#include <cstdlib>
+#include <fstream>
+#include <initializer_list>
+#include <string_view>
+
+#include <nlohmann/json.hpp>
+
+namespace logwatcher {
+
+namespace {
+
+namespace fs = std::filesystem;
+using nlohmann::json;
+
+// Part of the config file, and what to call it in an error message
+struct Section {
+    const json& values;
+    std::string name;
+
+    [[noreturn]] void fail(const std::string& problem) const
+    {
+        throw ConfigError((name.empty() ? "" : name + ": ") + problem);
+    }
+
+    // A misspelled setting would otherwise be ignored without a word
+    void allow_only(std::initializer_list<std::string_view> settings) const
+    {
+        if (!values.is_object()) {
+            fail("this has to be an object with settings");
+        }
+        for (const auto& [setting, value] : values.items()) {
+            if (std::ranges::find(settings, setting) == settings.end()) {
+                fail("there's no setting called \"" + setting + "\"");
+            }
+        }
+    }
+
+    std::string get(const std::string& setting) const
+    {
+        const auto value = values.find(setting);
+        if (value == values.end()) {
+            fail("\"" + setting + "\" is missing");
+        }
+        if (!value->is_string() || value->get_ref<const std::string&>().empty()) {
+            fail("\"" + setting + "\" has to be a text");
+        }
+        return value->get<std::string>();
+    }
+};
+
+std::string read_url(const Section& section)
+{
+    auto url = section.get("url");
+    if (!url.starts_with("http://") && !url.starts_with("https://")) {
+        section.fail("\"url\" has to start with http:// or https://");
+    }
+    return url;
+}
+
+// Keys can stay out of the config file: "$SHOP_KEY" is the value of that environment variable.
+std::string read_key(const Section& section)
+{
+    auto key = section.get("key");
+    if (key.starts_with('$')) {
+        const auto name = key.substr(1);
+        const char* value = std::getenv(name.c_str());
+        if (value == nullptr || *value == '\0') {
+            section.fail("the environment variable " + name + " isn't set");
+        }
+        key = value;
+    }
+
+    // Most likely the line ending of a file that the key was copied from
+    if (key.find_first_of(" \t\r\n") != std::string::npos) {
+        section.fail("there's a space or a line ending in the key");
+    }
+    return key;
+}
+
+} // namespace
+
+Config read_config(const fs::path& path)
+{
+    std::ifstream file(path);
+    if (!file) {
+        throw ConfigError("can't open the file");
+    }
+
+    json root;
+    try {
+        constexpr bool kThrow = true;
+        constexpr bool kIgnoreComments = true;
+        root = json::parse(file, nullptr, kThrow, kIgnoreComments);
+    } catch (const json::parse_error& error) {
+        throw ConfigError(error.what());
+    }
+
+    const Section settings{root, ""};
+    settings.allow_only({"url", "host", "stateDirectory", "logs"});
+
+    const auto directory = path.parent_path();
+    Config config{
+        .url = read_url(settings),
+        .host = settings.get("host"),
+        .state_directory = directory / to_path(settings.get("stateDirectory")),
+        .logs = {},
+    };
+
+    if (config.host.size() > 255) {
+        settings.fail("\"host\" is too long");
+    }
+
+    const auto logs = root.find("logs");
+    if (logs == root.end() || !logs->is_array() || logs->empty()) {
+        settings.fail("\"logs\" has to be a list with at least one log");
+    }
+    for (std::size_t i = 0; i < logs->size(); ++i) {
+        const Section log{logs->at(i), "logs[" + std::to_string(i) + "]"};
+        log.allow_only({"path", "key"});
+        const auto log_path = (directory / to_path(log.get("path"))).lexically_normal();
+        if (std::ranges::find(config.logs, log_path, &LogConfig::path) != config.logs.end()) {
+            log.fail("this log is in the list twice");
+        }
+        config.logs.push_back({.path = log_path, .key = read_key(log)});
+    }
+    return config;
+}
+
+} // namespace logwatcher

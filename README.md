@@ -86,7 +86,7 @@ dotnet run --project src/LogWatcher.Api
 dotnet run --project src/LogWatcher.Web
 ```
 
-C++ agent (needs CMake 3.25+ and Ninja, or Visual Studio on Windows):
+C++ agent, on Linux (needs CMake 3.25+, Ninja and `nlohmann-json3-dev`):
 
 ```
 cd agent
@@ -95,7 +95,7 @@ cmake --build --preset debug
 ctest --preset debug
 ```
 
-On Windows, use `windows` instead of `debug`.
+On Windows, use `windows` instead of `debug`. It needs Visual Studio, and the environment variable `VCPKG_ROOT` set to where [vcpkg](https://vcpkg.io) is. The libraries are downloaded by themselves.
 
 ## License
 

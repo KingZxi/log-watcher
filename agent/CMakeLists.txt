@@ -15,6 +15,8 @@ option(LOGWATCHER_SANITIZERS "Build with AddressSanitizer and UBSan" OFF)
 
 if(MSVC)
     set(LOGWATCHER_WARNINGS /W4 /permissive-)
+    # Text in the code is UTF-8, as it already is for the other compilers
+    add_compile_options(/utf-8)
 else()
     set(LOGWATCHER_WARNINGS -Wall -Wextra -Wpedantic -Wshadow -Wconversion)
 endif()
@@ -27,11 +29,19 @@ endif()
 configure_file(src/version.hpp.in ${CMAKE_CURRENT_BINARY_DIR}/generated/logwatcher/version.hpp @ONLY)
 
 add_library(agent_core
-    src/cli.cpp)
+    src/cli.cpp
+    src/line_reader.cpp
+    src/log_file.cpp
+    src/log_file_$<IF:$<BOOL:${WIN32}>,windows,posix>.cpp
+    src/utf8.cpp)
 target_include_directories(agent_core PUBLIC
     include
     ${CMAKE_CURRENT_BINARY_DIR}/generated)
 target_compile_options(agent_core PRIVATE ${LOGWATCHER_WARNINGS})
+if(WIN32)
+    # Keeps windows.h from adding what isn't needed, such as macros called min and max
+    target_compile_definitions(agent_core PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+endif()
 
 add_executable(logwatcher-agent src/main.cpp)
 target_link_libraries(logwatcher-agent PRIVATE agent_core)

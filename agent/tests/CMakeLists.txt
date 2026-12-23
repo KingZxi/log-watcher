@@ -11,7 +11,10 @@ set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(googletest)
 
 add_executable(agent_tests
-    cli_tests.cpp)
+    cli_tests.cpp
+    line_reader_tests.cpp
+    log_file_tests.cpp
+    utf8_tests.cpp)
 target_link_libraries(agent_tests PRIVATE agent_core GTest::gtest_main)
 
 include(GoogleTest)

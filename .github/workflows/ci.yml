@@ -46,7 +46,7 @@ jobs:
 
   agent:
     name: Agent (${{ matrix.name }})
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os || 'ubuntu-latest' }}
     strategy:
       fail-fast: false
       matrix:
@@ -54,6 +54,8 @@ jobs:
           - { name: gcc, preset: debug, cxx: g++ }
           - { name: clang, preset: debug, cxx: clang++ }
           - { name: sanitizers, preset: asan, cxx: g++ }
+          # Finds the compiler of Visual Studio by itself
+          - { name: windows, preset: windows, os: windows-latest }
     env:
       CXX: ${{ matrix.cxx }}
     defaults:
@@ -63,6 +65,7 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Install Ninja
+        if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y ninja-build
 
       - name: Check formatting

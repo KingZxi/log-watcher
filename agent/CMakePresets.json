@@ -6,7 +6,8 @@
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build/debug",
       "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "Debug"
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_COMPILE_WARNING_AS_ERROR": "ON"
       }
     },
     {
@@ -25,12 +26,27 @@
       "cacheVariables": {
         "LOGWATCHER_SANITIZERS": "ON"
       }
+    },
+    {
+      "name": "windows",
+      "displayName": "Windows, with the newest Visual Studio that is installed",
+      "binaryDir": "${sourceDir}/build/windows",
+      "architecture": "x64",
+      "cacheVariables": {
+        "CMAKE_COMPILE_WARNING_AS_ERROR": "ON"
+      },
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Windows"
+      }
     }
   ],
   "buildPresets": [
     { "name": "debug", "configurePreset": "debug" },
     { "name": "release", "configurePreset": "release" },
-    { "name": "asan", "configurePreset": "asan" }
+    { "name": "asan", "configurePreset": "asan" },
+    { "name": "windows", "configurePreset": "windows", "configuration": "Debug" }
   ],
   "testPresets": [
     {
@@ -41,6 +57,12 @@
     {
       "name": "asan",
       "configurePreset": "asan",
+      "output": { "outputOnFailure": true }
+    },
+    {
+      "name": "windows",
+      "configurePreset": "windows",
+      "configuration": "Debug",
       "output": { "outputOnFailure": true }
     }
   ]

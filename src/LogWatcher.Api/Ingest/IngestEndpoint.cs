@@ -44,6 +44,9 @@ public static class IngestEndpoint
     /// <summary>The attribute that says how long a message was before it was cut.</summary>
     public const string OriginalLengthAttribute = "original_length";
 
+    /// <summary>The attribute that keeps a level that isn't one of ours.</summary>
+    public const string LevelAttribute = "level";
+
     /// <summary>The rate limiting policy that decides how many requests can be open at once.</summary>
     public const string OpenRequestsPolicy = "ingest";
 
@@ -127,12 +130,20 @@ public static class IngestEndpoint
     private static LogEntry ToEntry(IngestLine line, string source, string host, DateTimeOffset receivedAt)
     {
         var message = line.Message;
+        var level = LevelParser.Parse(line.Level);
         var attributes = line.Attributes?.ToDictionary(attribute => attribute.Key, attribute => ToText(attribute.Value));
+
+        if (level == LogSeverity.Unknown && !string.IsNullOrWhiteSpace(line.Level))
+        {
+            attributes ??= [];
+            attributes.TryAdd(LevelAttribute, line.Level);
+        }
 
         if (message.Length > MaxMessageLength)
         {
+            // If it's already there, the sender has cut the message as well and knows the real length
             attributes ??= [];
-            attributes[OriginalLengthAttribute] = message.Length.ToString(CultureInfo.InvariantCulture);
+            attributes.TryAdd(OriginalLengthAttribute, message.Length.ToString(CultureInfo.InvariantCulture));
             message = message[..MaxMessageLength];
         }
 
@@ -141,7 +152,7 @@ public static class IngestEndpoint
             receivedAt,
             source,
             host,
-            LevelParser.Parse(line.Level),
+            level,
             message,
             attributes);
     }

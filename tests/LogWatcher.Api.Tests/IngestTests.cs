@@ -181,6 +181,37 @@ public sealed class IngestTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Ingest_MessageThatWasAlreadyCut_KeepsItsRealLength()
+    {
+        await using var database = await postgres.CreateDatabaseAsync();
+        await using var api = new ApiFactory(database, Now);
+        using var client = await api.CreateClientForAsync("trimmer");
+
+        using var response = await PostAsync(client, $$"""
+            { "host": "laptop", "lines": [{ "message": "{{new string('a', 70_000)}}", "attributes": { "original_length": 5000000 } }] }
+            """);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(1, await CountAsync(database, "count(*) filter (where attributes->>'original_length' = '5000000')"));
+    }
+
+    [Fact]
+    public async Task Ingest_UnknownLevel_IsKeptAsAnAttribute()
+    {
+        await using var database = await postgres.CreateDatabaseAsync();
+        await using var api = new ApiFactory(database, Now);
+        using var client = await api.CreateClientForAsync("trimmer");
+
+        using var response = await PostAsync(client, """
+            { "host": "laptop", "lines": [{ "message": "one", "level": "loud" }, { "message": "two", "level": " " }] }
+            """);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(1, await CountAsync(database, "count(*) filter (where severity = 0 and attributes->>'level' = 'loud')"));
+        Assert.Equal(1, await CountAsync(database, "count(*) filter (where severity = 0 and attributes is null)"));
+    }
+
+    [Fact]
     public async Task Ingest_WhenTooManyRequestsAreOpen_RefusesMoreWithoutReadingThem()
     {
         await using var database = await postgres.CreateDatabaseAsync();

@@ -64,9 +64,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Install Ninja
+      - name: Install Ninja and libraries
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y ninja-build
+        run: sudo apt-get update && sudo apt-get install -y ninja-build nlohmann-json3-dev
+
+      # The preset gets the libraries in vcpkg.json from here
+      - name: Find vcpkg
+        if: runner.os == 'Windows'
+        run: echo "VCPKG_ROOT=$env:VCPKG_INSTALLATION_ROOT" >> $env:GITHUB_ENV
 
       - name: Check formatting
         if: matrix.name == 'gcc'

@@ -28,8 +28,11 @@ endif()
 
 configure_file(src/version.hpp.in ${CMAKE_CURRENT_BINARY_DIR}/generated/logwatcher/version.hpp @ONLY)
 
+find_package(nlohmann_json 3.11 REQUIRED)
+
 add_library(agent_core
     src/cli.cpp
+    src/config.cpp
     src/line_reader.cpp
     src/log.cpp
     src/log_file.cpp
@@ -39,10 +42,14 @@ add_library(agent_core
 target_include_directories(agent_core PUBLIC
     include
     ${CMAKE_CURRENT_BINARY_DIR}/generated)
+target_link_libraries(agent_core PRIVATE nlohmann_json::nlohmann_json)
 target_compile_options(agent_core PRIVATE ${LOGWATCHER_WARNINGS})
 if(WIN32)
-    # Keeps windows.h from adding what isn't needed, such as macros called min and max
-    target_compile_definitions(agent_core PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+    target_compile_definitions(agent_core PRIVATE
+        # Keeps windows.h from adding what isn't needed, such as macros called min and max
+        NOMINMAX WIN32_LEAN_AND_MEAN
+        # Visual Studio warns about standard functions like getenv
+        _CRT_SECURE_NO_WARNINGS)
 endif()
 
 add_executable(logwatcher-agent src/main.cpp)

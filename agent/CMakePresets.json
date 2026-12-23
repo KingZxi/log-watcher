@@ -29,7 +29,8 @@
     },
     {
       "name": "windows",
-      "displayName": "Windows, with the newest Visual Studio that is installed",
+      "displayName": "Windows, with the newest Visual Studio and libraries from vcpkg",
+      "toolchainFile": "$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake",
       "binaryDir": "${sourceDir}/build/windows",
       "architecture": "x64",
       "cacheVariables": {

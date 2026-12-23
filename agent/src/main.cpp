@@ -1,4 +1,5 @@
 #include "logwatcher/cli.hpp"
+#include "logwatcher/config.hpp"
 #include "logwatcher/version.hpp"
 
 #include <iostream>
@@ -26,6 +27,13 @@ int main(int argc, char* argv[])
         return 0;
     }
 
-    std::cerr << "error: tailing is not implemented yet\n";
+    try {
+        const auto config = logwatcher::read_config(options->config_path);
+    } catch (const logwatcher::ConfigError& config_error) {
+        std::cerr << "error: " << options->config_path << ": " << config_error.what() << '\n';
+        return 2;
+    }
+
+    std::cerr << "error: sending logs is not implemented yet\n";
     return 1;
 }

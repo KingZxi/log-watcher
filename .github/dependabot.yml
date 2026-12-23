@@ -38,6 +38,11 @@ updates:
       - dependency-name: "dotnet/*"
         update-types: ["version-update:semver-major"]
 
+  - package-ecosystem: vcpkg
+    directory: /agent
+    schedule:
+      interval: monthly
+
   - package-ecosystem: docker-compose
     directory: /
     schedule:

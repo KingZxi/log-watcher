@@ -24,7 +24,7 @@ Later: Azure deployment with Terraform, Azure Service Bus, alerting (uptime and 
 
 ```
 agent/          C++ log agent
-src/            .NET services (API and storage, web UI to come)
+src/            .NET services (API, storage and search page)
 tests/          unit and integration tests
 tools/          log generator for demos and speed tests
 docs/           architecture notes and decision records
@@ -83,6 +83,12 @@ To run the API outside Docker, start only the database first:
 ```
 docker compose up -d postgres
 dotnet run --project src/LogWatcher.Api
+```
+
+The search page isn't part of the Docker setup yet. This opens it at http://localhost:5165:
+
+```
+dotnet run --project src/LogWatcher.Web
 ```
 
 C++ agent (needs CMake 3.25+ and Ninja):

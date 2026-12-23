@@ -1,0 +1,172 @@
+@page "/"
+@using Npgsql
+@inject ApiKeyStore ApiKeys
+@inject LogSearch Logs
+@inject NavigationManager Navigation
+@inject TimeProvider Clock
+
+<PageTitle>Log Watcher</PageTitle>
+
+@* A plain form that puts the filters in the address. That way a search can be bookmarked,
+   the back button works, and the page needs no JavaScript. *@
+<form method="get" action="/" class="filters">
+    <label class="text">
+        Text
+        <input type="search" name="text" value="@_form.Text" minlength="@LogQuery.MinimumTextLength" placeholder="Search the messages" />
+    </label>
+    <label>
+        App
+        <select name="source">
+            <option value="">All apps</option>
+            @foreach (var source in _sources)
+            {
+                <option value="@source" selected="@(source == _form.Source)">@source</option>
+            }
+            @if (!string.IsNullOrEmpty(_form.Source) && !_sources.Contains(_form.Source))
+            {
+                <option value="@_form.Source" selected>@_form.Source</option>
+            }
+        </select>
+    </label>
+    <label>
+        Level
+        <select name="level">
+            <option value="">All levels</option>
+            @foreach (var level in Enum.GetValues<LogSeverity>().Where(level => level != LogSeverity.Unknown))
+            {
+                <option value="@level" selected="@(level.ToString() == _form.Level)">
+                    @(level == LogSeverity.Critical ? "Critical" : $"{level} and worse")
+                </option>
+            }
+        </select>
+    </label>
+    <label>
+        Time
+        <select name="range">
+            @foreach (var (value, label, _) in SearchForm.Ranges)
+            {
+                <option value="@value" selected="@(value == _form.Range)">@label</option>
+            }
+            <option value="@SearchForm.CustomRange" selected="@(_form.Range == SearchForm.CustomRange)">Between two times</option>
+        </select>
+    </label>
+    @* app.css only shows these for "Between two times" *@
+    <label class="custom">
+        From
+        <input type="datetime-local" name="from" value="@_form.From" />
+    </label>
+    <label class="custom">
+        To
+        <input type="datetime-local" name="to" value="@_form.To" />
+    </label>
+    <button type="submit">Search</button>
+</form>
+
+@if (_problem is not null)
+{
+    <p role="alert">@_problem</p>
+}
+else if (_page is { Lines: [] })
+{
+    <p class="empty">
+        @if (_sources.Count == 0)
+        {
+            <text>There are no apps yet. The first step is to <a href="https://github.com/KingZxi/log-watcher#running-locally">make a key for one</a>.</text>
+        }
+        else if (_query?.Before is not null)
+        {
+            <text>There are no older lines. <a href="@NewestLink">Back to the newest</a></text>
+        }
+        else
+        {
+            <text>No lines found. Try a longer time or fewer filters.</text>
+        }
+    </p>
+}
+else if (_page is not null)
+{
+    <LogTable Lines="_page.Lines" TimeZone="Clock.LocalTimeZone" />
+
+    <nav aria-label="Pages">
+        @if (_query?.Before is not null)
+        {
+            <a href="@NewestLink">Newest</a>
+        }
+        @if (_page.Next is { } next)
+        {
+            <a href="@OlderLink(next)" rel="next">Older</a>
+        }
+    </nav>
+}
+
+@code {
+    private IReadOnlyList<string> _sources = [];
+    private SearchForm _form = new();
+    private LogQuery? _query;
+    private LogPage? _page;
+    private string? _problem;
+
+    [CascadingParameter]
+    private HttpContext? HttpContext { get; set; }
+
+    [SupplyParameterFromQuery]
+    private string? Range { get; set; }
+
+    [SupplyParameterFromQuery]
+    private string? From { get; set; }
+
+    [SupplyParameterFromQuery]
+    private string? To { get; set; }
+
+    [SupplyParameterFromQuery]
+    private string? Source { get; set; }
+
+    [SupplyParameterFromQuery]
+    private string? Level { get; set; }
+
+    [SupplyParameterFromQuery]
+    private string? Text { get; set; }
+
+    [SupplyParameterFromQuery]
+    private string? Before { get; set; }
+
+    private string NewestLink => Navigation.GetUriWithQueryParameter("before", (string?)null);
+
+    protected override async Task OnInitializedAsync()
+    {
+        _form = new SearchForm
+        {
+            Range = Range ?? "",
+            From = From,
+            To = To,
+            Source = Source,
+            Level = Level,
+            Text = Text,
+            Before = Before,
+        };
+
+        // Stops the search in Postgres as well when the user closes the page
+        var cancellationToken = HttpContext?.RequestAborted ?? CancellationToken.None;
+
+        try
+        {
+            var keys = await ApiKeys.ListAsync(cancellationToken);
+            _sources = [.. keys.Select(key => key.Source).Distinct().Order(StringComparer.Ordinal)];
+            if (_form.TryCreateQuery(Clock, out _query, out _problem))
+            {
+                _page = await Logs.SearchAsync(_query, cancellationToken);
+            }
+        }
+        catch (TimeoutException)
+        {
+            _problem = $"This took longer than {Logs.TimeLimit.TotalSeconds} seconds, so it was stopped. Try a shorter time or another filter.";
+        }
+        catch (NpgsqlException exception) when (exception.IsTransient)
+        {
+            _problem = "The database can't be reached right now. Try again in a moment.";
+        }
+    }
+
+    private string OlderLink(LogPosition position) =>
+        Navigation.GetUriWithQueryParameter("before", SearchForm.FormatPosition(position));
+}

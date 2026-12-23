@@ -1,5 +1,7 @@
 #include "logwatcher/log_file.hpp"
 
+#include "logwatcher/utf8.hpp"
+
 #include <algorithm>
 #include <cstdio>
 #include <system_error>
@@ -49,7 +51,7 @@ std::optional<LogFile> LogFile::open(const std::filesystem::path& path)
         if (error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND) {
             return std::nullopt;
         }
-        throw_error(error, "can't open " + path.string());
+        throw_error(error, "can't open " + to_utf8(path));
     }
 
     LogFile file(reinterpret_cast<Handle>(handle));

@@ -75,4 +75,15 @@ std::string to_valid_utf8(std::string text)
     return result.append(text, copied);
 }
 
+std::string to_utf8(const std::filesystem::path& path)
+{
+    const auto text = path.u8string();
+    return {text.begin(), text.end()};
+}
+
+std::filesystem::path to_path(const std::string& utf8)
+{
+    return std::u8string(utf8.begin(), utf8.end());
+}
+
 } // namespace logwatcher

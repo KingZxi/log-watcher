@@ -11,3 +11,4 @@ Short notes on the decisions that shaped Log Watcher, why they were made and wha
 | [5](0005-recognise-repeated-batches.md) | Recognise repeated batches by their id | Accepted |
 | [6](0006-search-with-trigrams.md) | Search with trigrams and page by position | Accepted |
 | [7](0007-search-page-without-javascript.md) | Search page without JavaScript | Accepted |
+| [8](0008-look-at-logs-every-second.md) | Look at log files every second | Accepted |

@@ -26,6 +26,7 @@ Later: Azure deployment with Terraform, Azure Service Bus, alerting (uptime and 
 agent/          C++ log agent
 src/            .NET services (API and storage, web UI to come)
 tests/          unit and integration tests
+tools/          log generator for demos and speed tests
 docs/           architecture notes and decision records
 ```
 
@@ -59,6 +60,12 @@ curl localhost:5164/api/ingest \
 It answers `{"saved":1}` once the line is in the database.
 
 If there's no answer, send the same batch again. Give each batch its own `"batchId"` (any UUID) and it's only saved once, however many times it's sent.
+
+To fill it with made-up logs instead (needs the .NET 10 SDK), use the log generator. This sends 10,000 lines spread over the last 24 hours, and `--help` shows what else it can do:
+
+```
+dotnet run --project tools/loggen -- --key lw_...
+```
 
 The full API is described at `/openapi/v1.json`. `/health` says whether the API is running, and `/ready` whether it can reach the database as well.
 

@@ -49,10 +49,22 @@ public sealed class LogSearch(NpgsqlDataSource dataSource)
         var sql = new StringBuilder("""
             select id, timestamp, received_at, source, host, severity, message, attributes::text
             from logs
-            where timestamp >= $1 and timestamp < $2
+            where timestamp >= $1
             """);
         AddParameter(query.From.UtcDateTime);
-        AddParameter(query.To.UtcDateTime);
+
+        // A position replaces the end of the range. With both, Postgres would start at the end
+        // and read all of the earlier pages again to get to the position.
+        if (query.Before is { } before && before.Timestamp < query.To)
+        {
+            var timestamp = AddParameter(before.Timestamp.UtcDateTime);
+            sql.Append(" and timestamp <= ").Append(timestamp)
+                .Append(" and (timestamp, id) < (").Append(timestamp).Append(", ").Append(AddParameter(before.Id)).Append(')');
+        }
+        else
+        {
+            sql.Append(" and timestamp < ").Append(AddParameter(query.To.UtcDateTime));
+        }
 
         if (query.Source is { } source)
         {
@@ -67,15 +79,6 @@ public sealed class LogSearch(NpgsqlDataSource dataSource)
         if (query.Text is { } text)
         {
             sql.Append(" and message ilike ").Append(AddParameter($"%{EscapeWildcards(text)}%"));
-        }
-
-        if (query.Before is { } before)
-        {
-            var timestamp = AddParameter(before.Timestamp.UtcDateTime);
-
-            // The first part looks unnecessary, but it lets Postgres skip the partitions of later days
-            sql.Append(" and timestamp <= ").Append(timestamp)
-                .Append(" and (timestamp, id) < (").Append(timestamp).Append(", ").Append(AddParameter(before.Id)).Append(')');
         }
 
         // One more than a page, to know whether there is a next one

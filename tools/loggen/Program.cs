@@ -1,0 +1,75 @@
+using System.CommandLine;
+using System.Diagnostics;
+using System.Net.Http.Headers;
+using LogGen;
+
+var url = new Option<Uri>("--url")
+{
+    Description = "Where the API is",
+    DefaultValueFactory = _ => new Uri("http://localhost:5164"),
+};
+var key = new Option<string>("--key") { Description = "The API key of the app to send logs as", Required = true };
+var lines = new Option<int>("--lines")
+{
+    Description = "How many lines to send at the start",
+    DefaultValueFactory = _ => 10_000,
+};
+var hours = new Option<double>("--hours")
+{
+    Description = "How many hours back those lines go",
+    DefaultValueFactory = _ => 24,
+};
+var rate = new Option<int>("--rate") { Description = "How many lines per second to keep sending after that" };
+
+var command = new RootCommand("Sends made-up logs to Log Watcher, to try it out or to see how fast it is.")
+{
+    url, key, lines, hours, rate,
+};
+command.SetAction(async (options, cancellationToken) =>
+{
+    using var client = new HttpClient { BaseAddress = options.GetRequiredValue(url) };
+    client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", options.GetRequiredValue(key));
+    var sender = new LogSender(client, Console.Error);
+
+    // The same seed every time, so that two speed tests send the same lines
+    var generator = new LineGenerator(new Random(1));
+
+    try
+    {
+        var count = options.GetValue(lines);
+        if (count > 0)
+        {
+            var now = DateTimeOffset.UtcNow;
+            var stopwatch = Stopwatch.StartNew();
+            await sender.SendAsync(
+                generator.Generate(count, now.AddHours(-options.GetValue(hours)), now), cancellationToken);
+            Console.WriteLine(
+                $"Sent {count:N0} lines in {stopwatch.Elapsed.TotalSeconds:N1} s " +
+                $"({count / stopwatch.Elapsed.TotalSeconds:N0} per second)");
+        }
+
+        if (options.GetValue(rate) is > 0 and var perSecond)
+        {
+            Console.WriteLine($"Sending {perSecond} lines per second. Press Ctrl+C to stop.");
+            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+            while (await timer.WaitForNextTickAsync(cancellationToken))
+            {
+                var now = DateTimeOffset.UtcNow;
+                await sender.SendAsync(generator.Generate(perSecond, now.AddSeconds(-1), now), cancellationToken);
+            }
+        }
+    }
+    catch (HttpRequestException exception)
+    {
+        await Console.Error.WriteLineAsync($"The API refused the logs: {exception.Message}");
+        return 1;
+    }
+    catch (OperationCanceledException)
+    {
+        // Ctrl+C is how this is meant to end
+    }
+
+    return 0;
+});
+
+return await command.Parse(args).InvokeAsync();

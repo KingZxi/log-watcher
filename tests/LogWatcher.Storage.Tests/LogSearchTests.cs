@@ -109,6 +109,17 @@ public sealed class LogSearchTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Search_FromAPositionAfterTheRange_StaysInTheRange()
+    {
+        await using var database = await CreateDatabaseAsync(
+            Line with { Message = "In the range" },
+            Line with { Timestamp = LastHour.To, Message = "After the range" });
+
+        var position = new LogPosition(LastHour.To.AddMinutes(1), Guid.Empty);
+        Assert.Equal(["In the range"], await FindMessagesAsync(database, LastHour with { Before = position }));
+    }
+
+    [Fact]
     public async Task Search_ForLessThanThreeCharacters_IsRefused()
     {
         await using var database = await postgres.CreateMigratedDatabaseAsync();

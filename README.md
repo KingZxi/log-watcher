@@ -38,7 +38,7 @@ Needs Docker with Compose v2.
 docker compose up -d
 ```
 
-This starts PostgreSQL and the API, which creates its tables by itself. To change ports, passwords or how long logs are kept (14 days), copy `.env.example` to `.env` and edit it.
+This starts PostgreSQL, the API and the search page, and creates the tables. To change ports, passwords, the time zone of the page or how long logs are kept (14 days), copy `.env.example` to `.env` and edit it.
 
 Each app that sends logs needs its own API key:
 
@@ -57,7 +57,7 @@ curl localhost:5164/api/ingest \
   -d '{ "host": "laptop", "lines": [{ "level": "info", "message": "Hello" }] }'
 ```
 
-It answers `{"saved":1}` once the line is in the database.
+It answers `{"saved":1}` once the line is in the database. Now it's on the search page at http://localhost:5165, which can only be opened on the same machine because there's no login.
 
 If there's no answer, send the same batch again. Give each batch its own `"batchId"` (any UUID) and it's only saved once, however many times it's sent.
 
@@ -78,16 +78,11 @@ dotnet build
 dotnet test
 ```
 
-To run the API outside Docker, start only the database first:
+To run the API and the search page outside Docker, start only the database first:
 
 ```
 docker compose up -d postgres
 dotnet run --project src/LogWatcher.Api
-```
-
-The search page isn't part of the Docker setup yet. This opens it at http://localhost:5165:
-
-```
 dotnet run --project src/LogWatcher.Web
 ```
 

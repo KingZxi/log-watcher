@@ -27,7 +27,7 @@ services:
     restart: unless-stopped
     environment:
       # Kerberos encryption (GSS) is off because the image doesn't have the library for it
-      ConnectionStrings__Postgres: >-
+      ConnectionStrings__Postgres: &postgres-connection >-
         Host=postgres;
         Database=${POSTGRES_DB:-logwatcher};
         Username=${POSTGRES_USER:-logwatcher};
@@ -46,6 +46,29 @@ services:
     stop_grace_period: 35s
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/ready"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  web:
+    build:
+      context: .
+      dockerfile: src/LogWatcher.Web/Dockerfile
+    restart: unless-stopped
+    environment:
+      ConnectionStrings__Postgres: *postgres-connection
+      TZ: ${TZ:-UTC}
+    # There's no login, so the page can only be opened on this machine
+    ports:
+      - "127.0.0.1:${WEB_PORT:-5165}:8080"
+    # The API creates the tables
+    depends_on:
+      api:
+        condition: service_healthy
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/health"]
       interval: 5s
       timeout: 5s
       retries: 10

@@ -79,8 +79,8 @@ public sealed record SearchForm
             level = Enum.Parse<LogSeverity>(Level);
         }
 
-        var text = Text?.Trim();
-        if (text is { Length: > 0 and < LogQuery.MinimumTextLength })
+        var text = Clean(Text);
+        if (text is { Length: < LogQuery.MinimumTextLength })
         {
             problem = $"Type at least {LogQuery.MinimumTextLength} characters to search for.";
             return false;
@@ -95,12 +95,19 @@ public sealed record SearchForm
 
         query = new LogQuery(from, to)
         {
-            Source = string.IsNullOrEmpty(Source) ? null : Source,
+            Source = Clean(Source),
             MinimumSeverity = level,
-            Text = string.IsNullOrEmpty(text) ? null : text,
+            Text = text,
             Before = before,
         };
         return true;
+    }
+
+    // Postgres can't store zero characters, so they're left out of the logs and have to be left out here
+    private static string? Clean(string? value)
+    {
+        value = value?.Replace("\0", "", StringComparison.Ordinal).Trim();
+        return string.IsNullOrEmpty(value) ? null : value;
     }
 
     private bool TryGetRange(

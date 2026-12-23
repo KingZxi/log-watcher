@@ -29,7 +29,7 @@ public sealed class SearchFormTests
             Range = "1h",
             Source = "trimmer",
             Level = "Warning",
-            Text = " time out ",
+            Text = " time\0 out ",
             Before = SearchForm.FormatPosition(position),
         });
 
@@ -64,6 +64,7 @@ public sealed class SearchFormTests
     {
         { new SearchForm { Text = "ab" }, "at least 3 characters" },
         { new SearchForm { Text = " ab " }, "at least 3 characters" },
+        { new SearchForm { Text = "ab\0" }, "at least 3 characters" },
         { new SearchForm { Level = "Loud" }, "no level called \"Loud\"" },
         { new SearchForm { Level = "4" }, "no level called \"4\"" },
         { new SearchForm { Range = "2y" }, "no time range called \"2y\"" },

@@ -30,14 +30,22 @@ configure_file(src/version.hpp.in ${CMAKE_CURRENT_BINARY_DIR}/generated/logwatch
 
 find_package(nlohmann_json 3.11 REQUIRED)
 
+if(WIN32)
+    set(LOGWATCHER_SYSTEM windows)
+else()
+    set(LOGWATCHER_SYSTEM posix)
+endif()
+
 add_library(agent_core
     src/cli.cpp
     src/config.cpp
     src/line_reader.cpp
     src/log.cpp
     src/log_file.cpp
-    src/log_file_$<IF:$<BOOL:${WIN32}>,windows,posix>.cpp
+    src/log_file_${LOGWATCHER_SYSTEM}.cpp
     src/log_follower.cpp
+    src/replace_file_${LOGWATCHER_SYSTEM}.cpp
+    src/state_file.cpp
     src/utf8.cpp)
 target_include_directories(agent_core PUBLIC
     include

@@ -30,4 +30,12 @@ TEST(ToValidUtf8, ReplacesCharactersThatAreNotAllowed)
     EXPECT_EQ(to_valid_utf8("\xF4\x90\x80\x80"), "\uFFFD\uFFFD\uFFFD\uFFFD");
 }
 
+TEST(Utf8, PathsCanHaveAnyCharacter)
+{
+    const std::filesystem::path path(u8"café/日志.log");
+
+    EXPECT_EQ(to_utf8(path), "café/日志.log");
+    EXPECT_EQ(to_path("café/日志.log"), path);
+}
+
 } // namespace logwatcher

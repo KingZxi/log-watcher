@@ -21,8 +21,8 @@ public:
     LogFile& operator=(LogFile&& other) noexcept;
     ~LogFile();
 
-    // Tells files apart. A file keeps its id when it's renamed. Once it's deleted, the system can
-    // give the same id to a new file.
+    // Tells the files in a directory apart. A file keeps its id when it's renamed. Once it's
+    // deleted, the system can give the same id to a new file.
     const std::string& id() const { return id_; }
 
     std::uint64_t size() const;

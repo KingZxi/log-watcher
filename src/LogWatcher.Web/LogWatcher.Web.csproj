@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <!-- Nothing on the page needs JavaScript yet -->
+    <RequiresAspNetWebAssets>false</RequiresAspNetWebAssets>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\LogWatcher.Core\LogWatcher.Core.csproj" />
+    <ProjectReference Include="..\LogWatcher.Storage\LogWatcher.Storage.csproj" />
+  </ItemGroup>
+
+</Project>

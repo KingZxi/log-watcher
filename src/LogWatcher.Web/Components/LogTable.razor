@@ -1,0 +1,71 @@
+<table>
+    <caption>Newest first. Times are in @TimeZone.Id.</caption>
+    <thead>
+        <tr>
+            <th scope="col">Time</th>
+            <th scope="col">Level</th>
+            <th scope="col">App</th>
+            <th scope="col">Message</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var (id, entry) in Lines)
+        {
+            var (firstLine, otherLines) = Split(entry.Message);
+            <tr @key="id" class="@entry.Severity.ToString().ToLowerInvariant()">
+                <td><time datetime="@entry.Timestamp.UtcDateTime.ToString("O")">@Format(entry.Timestamp)</time></td>
+                <td class="level">@entry.Severity</td>
+                <td>@entry.Source</td>
+                <td>
+                    <details>
+                        <summary>
+                            <span>
+                                @firstLine
+                                @if (otherLines is not null)
+                                {
+                                    @* For an exception this is its name, which says more than the first line *@
+                                    <span class="preview">@Split(otherLines).First</span>
+                                }
+                            </span>
+                        </summary>
+                        @if (otherLines is not null)
+                        {
+                            <pre>@otherLines</pre>
+                        }
+                        <dl>
+                            <dt>Host</dt>
+                            <dd>@entry.Host</dd>
+                            <dt>Received</dt>
+                            <dd>@Format(entry.ReceivedAt)</dd>
+                            @foreach (var (name, value) in entry.Attributes ?? EmptyAttributes)
+                            {
+                                <dt>@name</dt>
+                                <dd>@value</dd>
+                            }
+                        </dl>
+                    </details>
+                </td>
+            </tr>
+        }
+    </tbody>
+</table>
+
+@code {
+    private static readonly IReadOnlyDictionary<string, string> EmptyAttributes = new Dictionary<string, string>();
+
+    [Parameter, EditorRequired]
+    public required IReadOnlyList<StoredLog> Lines { get; set; }
+
+    /// <summary>The time zone to show times in.</summary>
+    [Parameter, EditorRequired]
+    public required TimeZoneInfo TimeZone { get; set; }
+
+    private string Format(DateTimeOffset time) =>
+        TimeZoneInfo.ConvertTime(time, TimeZone).ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture);
+
+    private static (string First, string? Others) Split(string message)
+    {
+        var end = message.IndexOf('\n', StringComparison.Ordinal);
+        return end < 0 ? (message, null) : (message[..end], message[(end + 1)..]);
+    }
+}

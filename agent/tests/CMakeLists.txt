@@ -13,9 +13,11 @@ FetchContent_MakeAvailable(googletest)
 add_executable(agent_tests
     cli_tests.cpp
     config_tests.cpp
+    line_parser_tests.cpp
     line_reader_tests.cpp
     log_file_tests.cpp
     log_follower_tests.cpp
+    pattern_tests.cpp
     state_file_tests.cpp
     timestamp_tests.cpp
     utf8_tests.cpp)

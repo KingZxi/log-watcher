@@ -1,6 +1,9 @@
 #pragma once
 
+#include "logwatcher/pattern.hpp"
+
 #include <filesystem>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -12,6 +15,8 @@ struct LogConfig {
     std::filesystem::path path;
     // The API key of the app that writes it
     std::string key;
+    // How to read lines that aren't JSON
+    std::optional<Pattern> pattern;
 };
 
 struct Config {

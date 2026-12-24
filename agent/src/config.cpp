@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <initializer_list>
+#include <stdexcept>
 #include <string_view>
 
 #include <nlohmann/json.hpp>
@@ -82,6 +83,18 @@ std::string read_key(const Section& section)
     return key;
 }
 
+std::optional<Pattern> read_pattern(const Section& section)
+{
+    if (!section.values.contains("pattern")) {
+        return std::nullopt;
+    }
+    try {
+        return Pattern(section.get("pattern"));
+    } catch (const std::invalid_argument& error) {
+        section.fail(std::string("\"pattern\" can't be used: ") + error.what());
+    }
+}
+
 } // namespace
 
 Config read_config(const fs::path& path)
@@ -121,12 +134,16 @@ Config read_config(const fs::path& path)
     }
     for (std::size_t i = 0; i < logs->size(); ++i) {
         const Section log{logs->at(i), "logs[" + std::to_string(i) + "]"};
-        log.allow_only({"path", "key"});
+        log.allow_only({"path", "key", "pattern"});
         const auto log_path = (directory / to_path(log.get("path"))).lexically_normal();
         if (std::ranges::find(config.logs, log_path, &LogConfig::path) != config.logs.end()) {
             log.fail("this log is in the list twice");
         }
-        config.logs.push_back({.path = log_path, .key = read_key(log)});
+        config.logs.push_back({
+            .path = log_path,
+            .key = read_key(log),
+            .pattern = read_pattern(log),
+        });
     }
     return config;
 }

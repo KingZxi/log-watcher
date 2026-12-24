@@ -29,6 +29,15 @@ endif()
 configure_file(src/version.hpp.in ${CMAKE_CURRENT_BINARY_DIR}/generated/logwatcher/version.hpp @ONLY)
 
 find_package(nlohmann_json 3.11 REQUIRED)
+if(WIN32)
+    find_package(PCRE2 CONFIG REQUIRED COMPONENTS 8BIT)
+    set(LOGWATCHER_PCRE2 PCRE2::8BIT)
+else()
+    # Debian and Ubuntu leave out the CMake package
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(PCRE2 REQUIRED IMPORTED_TARGET libpcre2-8)
+    set(LOGWATCHER_PCRE2 PkgConfig::PCRE2)
+endif()
 
 if(WIN32)
     set(LOGWATCHER_SYSTEM windows)
@@ -39,11 +48,13 @@ endif()
 add_library(agent_core
     src/cli.cpp
     src/config.cpp
+    src/line_parser.cpp
     src/line_reader.cpp
     src/log.cpp
     src/log_file.cpp
     src/log_file_${LOGWATCHER_SYSTEM}.cpp
     src/log_follower.cpp
+    src/pattern.cpp
     src/replace_file_${LOGWATCHER_SYSTEM}.cpp
     src/state_file.cpp
     src/timestamp.cpp
@@ -51,7 +62,9 @@ add_library(agent_core
 target_include_directories(agent_core PUBLIC
     include
     ${CMAKE_CURRENT_BINARY_DIR}/generated)
-target_link_libraries(agent_core PRIVATE nlohmann_json::nlohmann_json)
+target_link_libraries(agent_core
+    PUBLIC nlohmann_json::nlohmann_json
+    PRIVATE ${LOGWATCHER_PCRE2})
 target_compile_options(agent_core PRIVATE ${LOGWATCHER_WARNINGS})
 if(WIN32)
     target_compile_definitions(agent_core PRIVATE

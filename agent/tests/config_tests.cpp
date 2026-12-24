@@ -79,6 +79,21 @@ TEST_F(ConfigTest, KeyCanComeFromTheEnvironment)
     EXPECT_EQ(config.logs.at(0).key, "lw_secret");
 }
 
+TEST_F(ConfigTest, KeyCanComeFromAFile)
+{
+    const std::string text = R"({ "url": "http://localhost", "host": "laptop",
+        "stateDirectory": "state", "logs": [{ "path": "a.log", "keyFile": "shop.key" }] })";
+    EXPECT_NE(read_error(text).find("there's no key in "), std::string::npos);
+
+    append(directory_ / "shop.key", "lw_secret\r\n");
+
+    EXPECT_EQ(read(text).logs.at(0).key, "lw_secret");
+
+    std::filesystem::remove(directory_ / "shop.key");
+    append(directory_ / "shop.key", "lw_secret \n");
+    EXPECT_NE(read_error(text).find("there's a space"), std::string::npos);
+}
+
 TEST_F(ConfigTest, SaysWhatIsMissing)
 {
     EXPECT_EQ(read_error("{}"), "\"url\" is missing");
@@ -148,6 +163,8 @@ INSTANTIATE_TEST_SUITE_P(
         Mistake{R"({ "path": "./a.log", "key": "lw_two" })", "this log is in the list twice"},
         Mistake{R"({ "path": "b.log", "key": "lw_two\n" })",
                 "there's a space or a line ending in the key"},
+        Mistake{R"({ "path": "b.log", "key": "lw_two", "keyFile": "shop.key" })",
+                R"(there can't be a "key" and a "keyFile")"},
         Mistake{R"({ "path": "b.log", "key": "$LOGWATCHER_TEST_MISSING" })",
                 "the environment variable LOGWATCHER_TEST_MISSING isn't set"}));
 

@@ -10,9 +10,10 @@ public sealed class KeysCommand(ApiKeyStore store, TextWriter output, TextWriter
 {
     private const string Usage = """
         Usage:
-          keys add <source>   Create a key for an app, such as "keys add trimmer"
-          keys list           Show every key, without the secret part
-          keys revoke <id>    Stop a key from working
+          keys add <source>               Create a key for an app, such as "keys add trimmer"
+          keys add <source> --to <file>   Write the key to a file, unless there's one in it that works
+          keys list                       Show every key, without the secret part
+          keys revoke <id>                Stop a key from working
         """;
 
     /// <summary>Runs the command with whatever was typed after <c>keys</c>.</summary>
@@ -22,7 +23,9 @@ public sealed class KeysCommand(ApiKeyStore store, TextWriter output, TextWriter
         switch (arguments)
         {
             case ["add", var source]:
-                return await AddAsync(source, cancellationToken);
+                return await AddAsync(source, file: null, cancellationToken);
+            case ["add", var source, "--to", var file]:
+                return await AddAsync(source, file, cancellationToken);
             case ["list"]:
                 return await ListAsync(cancellationToken);
             case ["revoke", var id] when int.TryParse(id, CultureInfo.InvariantCulture, out var parsed):
@@ -33,7 +36,7 @@ public sealed class KeysCommand(ApiKeyStore store, TextWriter output, TextWriter
         }
     }
 
-    private async Task<int> AddAsync(string source, CancellationToken cancellationToken)
+    private async Task<int> AddAsync(string source, string? file, CancellationToken cancellationToken)
     {
         if (!ApiKeyStore.IsValidSource(source))
         {
@@ -43,7 +46,24 @@ public sealed class KeysCommand(ApiKeyStore store, TextWriter output, TextWriter
             return 2;
         }
 
+        if (file is not null && File.Exists(file))
+        {
+            var existing = (await File.ReadAllTextAsync(file, cancellationToken)).Trim();
+            if (await store.FindSourceAsync(existing, cancellationToken) == source)
+            {
+                await output.WriteLineAsync($"There's already a key for {source} in {file}.");
+                return 0;
+            }
+        }
+
         var (id, key) = await store.CreateAsync(source, cancellationToken);
+        if (file is not null)
+        {
+            await WriteSecretAsync(file, key, cancellationToken);
+            await output.WriteLineAsync($"Created key {id} for {source}, and wrote it to {file}.");
+            return 0;
+        }
+
         await output.WriteLineAsync($"""
             Created key {id} for {source}:
 
@@ -76,6 +96,19 @@ public sealed class KeysCommand(ApiKeyStore store, TextWriter output, TextWriter
 
         await output.WriteLineAsync($"Revoked key {id}. Anything still using it can't send logs any more.");
         return 0;
+    }
+
+    // Only the user who runs this can read the file
+    private static async Task WriteSecretAsync(string path, string secret, CancellationToken cancellationToken)
+    {
+        var options = new FileStreamOptions { Mode = FileMode.Create, Access = FileAccess.Write };
+        if (!OperatingSystem.IsWindows())
+        {
+            options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        }
+
+        await using var writer = new StreamWriter(path, options);
+        await writer.WriteLineAsync(secret.AsMemory(), cancellationToken);
     }
 
     private static string ToDay(DateTimeOffset value) => value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);

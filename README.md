@@ -46,7 +46,7 @@ Each app that sends logs needs its own API key:
 docker compose run --rm api keys add my-app
 ```
 
-`keys list` shows them all, and `keys revoke <id>` stops one from working.
+`keys list` shows them all, and `keys revoke <id>` stops one from working. With `--to <file>` behind it, `keys add` writes the key to a file instead.
 
 Then send some logs with the key it printed:
 
@@ -90,7 +90,7 @@ The agent follows log files and sends every new line. It reads its settings from
 ```
 
 - `path` can have a `*` in the file name, for apps that start a new file every day. A log that is renamed, such as `app.log` to `app.log.1`, is followed without it.
-- `key` is the API key of the app. With a `$` in front, it's read from that environment variable.
+- `key` is the API key of the app. With a `$` in front, it's read from that environment variable. To read it from a file, use `keyFile` instead.
 - `stateDirectory` is where the agent remembers what it has sent. Keep it, because without it every log is sent again from the start.
 - JSON lines from Serilog, the .NET console logger, Pino and others are understood by themselves. For other logs, `pattern` is a regular expression with groups called `time`, `level` and `message`. Any other named groups can be found under the line as well. A time without a time zone is in the zone of the machine.
 

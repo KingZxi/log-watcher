@@ -63,11 +63,31 @@ std::string read_url(const Section& section)
     return url;
 }
 
-// Keys can stay out of the config file: "$SHOP_KEY" is the value of that environment variable.
-std::string read_key(const Section& section)
+std::string read_key_file(const Section& section, const fs::path& path)
 {
-    auto key = section.get("key");
-    if (key.starts_with('$')) {
+    std::ifstream file(path);
+    std::string key;
+    if (!std::getline(file, key) || key.empty()) {
+        section.fail("there's no key in " + to_utf8(path));
+    }
+    if (key.ends_with('\r')) {
+        key.pop_back();
+    }
+    return key;
+}
+
+// Keys can stay out of the config file: they can be in a file of their own, and "$SHOP_KEY" is the
+// value of that environment variable.
+std::string read_key(const Section& section, const fs::path& directory)
+{
+    const bool has_file = section.values.contains("keyFile");
+    if (has_file && section.values.contains("key")) {
+        section.fail("there can't be a \"key\" and a \"keyFile\"");
+    }
+
+    auto key = has_file ? read_key_file(section, directory / to_path(section.get("keyFile")))
+                        : section.get("key");
+    if (!has_file && key.starts_with('$')) {
         const auto name = key.substr(1);
         const char* value = std::getenv(name.c_str());
         if (value == nullptr || *value == '\0') {
@@ -158,14 +178,14 @@ Config read_config(const fs::path& path)
     }
     for (std::size_t i = 0; i < logs->size(); ++i) {
         const Section log{logs->at(i), "logs[" + std::to_string(i) + "]"};
-        log.allow_only({"path", "key", "pattern"});
+        log.allow_only({"path", "key", "keyFile", "pattern"});
         const auto log_path = (directory / to_path(log.get("path"))).lexically_normal();
         if (std::ranges::find(config.logs, log_path, &LogConfig::path) != config.logs.end()) {
             log.fail("this log is in the list twice");
         }
         config.logs.push_back({
             .path = log_path,
-            .key = read_key(log),
+            .key = read_key(log, directory),
             .pattern = read_pattern(log),
         });
     }

@@ -86,7 +86,7 @@ dotnet run --project src/LogWatcher.Api
 dotnet run --project src/LogWatcher.Web
 ```
 
-C++ agent, on Linux (needs CMake 3.25+, Ninja and `nlohmann-json3-dev`):
+C++ agent, on Linux (needs CMake 3.25+, Ninja, `nlohmann-json3-dev` and `libpcre2-dev`):
 
 ```
 cd agent

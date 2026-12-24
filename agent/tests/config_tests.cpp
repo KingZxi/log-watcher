@@ -46,9 +46,9 @@ TEST_F(ConfigTest, ReadsEverySetting)
         "stateDirectory": "state",
         "logs": [
             { "path": "shop/app-*.log", "key": "lw_one" },
-            { "path": "café.log", "key": "lw_two" }
+            { "path": "café.log", "key": "lw_two", "pattern": "^(?<level>\\w+) (?<message>.*)$" }
         ]
-    })");
+})");
 
     EXPECT_EQ(config.url, "http://localhost:5164");
     EXPECT_EQ(config.host, "laptop");
@@ -56,7 +56,10 @@ TEST_F(ConfigTest, ReadsEverySetting)
     ASSERT_EQ(config.logs.size(), 2);
     EXPECT_EQ(config.logs[0].path, directory_ / "shop/app-*.log");
     EXPECT_EQ(config.logs[0].key, "lw_one");
+    EXPECT_FALSE(config.logs[0].pattern);
     EXPECT_EQ(config.logs[1].path, directory_ / std::filesystem::path(u8"café.log"));
+    ASSERT_TRUE(config.logs[1].pattern);
+    EXPECT_TRUE(config.logs[1].pattern->match("INFO Coffee is ready"));
 }
 
 TEST_F(ConfigTest, KeyCanComeFromTheEnvironment)
@@ -125,6 +128,8 @@ INSTANTIATE_TEST_SUITE_P(
         Mistake{R"({ "path": 1, "key": "lw_one" })", R"("path" has to be a text)"},
         Mistake{R"({ "path": "", "key": "lw_one" })", R"("path" has to be a text)"},
         Mistake{R"({ "path": "b.log", "kye": "lw_one" })", R"(there's no setting called "kye")"},
+        Mistake{R"({ "path": "b.log", "key": "lw_one", "pattern": "a(b" })",
+                R"("pattern" can't be used: missing closing parenthesis at character 4)"},
         Mistake{R"("a.log")", "this has to be an object with settings"},
         Mistake{R"({ "path": "./a.log", "key": "lw_two" })", "this log is in the list twice"},
         Mistake{R"({ "path": "b.log", "key": "lw_two\n" })",

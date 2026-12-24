@@ -46,6 +46,7 @@ add_library(agent_core
     src/log_follower.cpp
     src/replace_file_${LOGWATCHER_SYSTEM}.cpp
     src/state_file.cpp
+    src/timestamp.cpp
     src/utf8.cpp)
 target_include_directories(agent_core PUBLIC
     include

@@ -17,6 +17,7 @@ add_executable(agent_tests
     log_file_tests.cpp
     log_follower_tests.cpp
     state_file_tests.cpp
+    timestamp_tests.cpp
     utf8_tests.cpp)
 target_link_libraries(agent_tests PRIVATE agent_core GTest::gtest_main)
 

@@ -46,8 +46,8 @@ Pattern::Pattern(const std::string& expression) : limits_(pcre2_match_context_cr
 {
     int error = 0;
     PCRE2_SIZE position = 0;
-    code_.reset(pcre2_compile(to_pcre2(expression), expression.size(), PCRE2_UTF, &error, &position,
-                              nullptr));
+    code_.reset(pcre2_compile(to_pcre2(expression), expression.size(), PCRE2_UTF | PCRE2_UCP,
+                              &error, &position, nullptr));
     if (code_ == nullptr) {
         std::array<char, 256> message{};
         pcre2_get_error_message(error, reinterpret_cast<PCRE2_UCHAR*>(message.data()),
@@ -100,6 +100,29 @@ std::optional<std::vector<Pattern::Group>> Pattern::match(std::string_view text)
         }
     }
     return groups;
+}
+
+std::optional<std::string> Pattern::replace(std::string_view text,
+                                            std::string_view replacement) const
+{
+    // If the result doesn't fit, PCRE2 says how much room it needs
+    std::string result(text.size() + 256, '\0');
+    while (true) {
+        PCRE2_SIZE size = result.size() + 1; // a string has room for a zero at the end
+        const int replaced = pcre2_substitute(
+            code_.get(), to_pcre2(text), text.size(), 0,
+            PCRE2_NO_UTF_CHECK | PCRE2_SUBSTITUTE_GLOBAL | PCRE2_SUBSTITUTE_OVERFLOW_LENGTH,
+            nullptr, limits_.get(), to_pcre2(replacement), replacement.size(),
+            reinterpret_cast<PCRE2_UCHAR*>(result.data()), &size);
+        if (replaced >= 0) {
+            result.resize(size);
+            return result;
+        }
+        if (replaced != PCRE2_ERROR_NOMEMORY || size <= result.size() + 1) {
+            return std::nullopt;
+        }
+        result.resize(size);
+    }
 }
 
 } // namespace logwatcher

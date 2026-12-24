@@ -55,6 +55,7 @@ add_library(agent_core
     src/log_file_${LOGWATCHER_SYSTEM}.cpp
     src/log_follower.cpp
     src/pattern.cpp
+    src/redactor.cpp
     src/replace_file_${LOGWATCHER_SYSTEM}.cpp
     src/state_file.cpp
     src/timestamp.cpp

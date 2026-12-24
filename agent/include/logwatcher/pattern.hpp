@@ -28,6 +28,10 @@ public:
     // The text has to be valid UTF-8. An expression that takes far too long counts as no match.
     std::optional<std::vector<Group>> match(std::string_view text) const;
 
+    // Replaces every match. In the replacement, $1 is the text of the first group.
+    // Returns std::nullopt if it takes far too long.
+    std::optional<std::string> replace(std::string_view text, std::string_view replacement) const;
+
 private:
     struct Free {
         void operator()(pcre2_real_code_8* code) const;

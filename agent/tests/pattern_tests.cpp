@@ -41,6 +41,19 @@ TEST(Pattern, CountsCharactersAndNotBytes)
     EXPECT_EQ(pattern.match("café")->at(0).text, "café");
 }
 
+TEST(Pattern, ReplacesEveryMatch)
+{
+    const Pattern pattern(R"((\w)=\d)");
+
+    EXPECT_EQ(pattern.replace("a=1 b=2 c", "$1=a number"), "a=a number b=a number c");
+    EXPECT_EQ(pattern.replace("", "x"), "");
+}
+
+TEST(Pattern, ReplacingCanMakeTheTextMuchLonger)
+{
+    EXPECT_EQ(Pattern("a").replace(std::string(1000, 'a'), "bcd")->size(), 3000);
+}
+
 TEST(Pattern, MistakeSaysWhatIsWrongAndWhere)
 {
     try {
@@ -58,6 +71,7 @@ TEST(Pattern, GivesUpWhenItTakesTooLong)
 
     EXPECT_TRUE(pattern.match(std::string(100, 'a')));
     EXPECT_FALSE(pattern.match(std::string(100, 'a') + "b"));
+    EXPECT_FALSE(pattern.replace(std::string(100, 'a') + "b", ""));
 }
 
 } // namespace logwatcher

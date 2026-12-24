@@ -47,8 +47,9 @@ TEST_F(ConfigTest, ReadsEverySetting)
         "logs": [
             { "path": "shop/app-*.log", "key": "lw_one" },
             { "path": "café.log", "key": "lw_two", "pattern": "^(?<level>\\w+) (?<message>.*)$" }
-        ]
-})");
+        ],
+        "redact": ["customer \\d+"]
+    })");
 
     EXPECT_EQ(config.url, "http://localhost:5164");
     EXPECT_EQ(config.host, "laptop");
@@ -60,6 +61,8 @@ TEST_F(ConfigTest, ReadsEverySetting)
     EXPECT_EQ(config.logs[1].path, directory_ / std::filesystem::path(u8"café.log"));
     ASSERT_TRUE(config.logs[1].pattern);
     EXPECT_TRUE(config.logs[1].pattern->match("INFO Coffee is ready"));
+    ASSERT_EQ(config.redact.size(), 1);
+    EXPECT_TRUE(config.redact[0].match("Hello customer 7"));
 }
 
 TEST_F(ConfigTest, KeyCanComeFromTheEnvironment)
@@ -89,6 +92,17 @@ TEST_F(ConfigTest, SaysWhichLogIsWrong)
         "stateDirectory": "state", "logs": )";
 
     EXPECT_EQ(read_error(start + "[] }"), "\"logs\" has to be a list with at least one log");
+}
+
+TEST_F(ConfigTest, ReadsWhatToRedact)
+{
+    const std::string start = R"({ "url": "http://localhost", "host": "laptop",
+        "stateDirectory": "state", "logs": [{ "path": "a.log", "key": "lw_one" }], "redact": )";
+
+    EXPECT_EQ(read_error(start + R"("a" })"), "\"redact\" has to be a list");
+    EXPECT_EQ(read_error(start + R"(["a", 1] })"), "redact[1] has to be a text");
+    EXPECT_EQ(read_error(start + R"(["a", "b(c"] })"),
+              "redact[1] can't be used: missing closing parenthesis at character 4");
 }
 
 TEST_F(ConfigTest, SaysWhereTheFileStopsBeingJson)

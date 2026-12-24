@@ -18,6 +18,7 @@ add_executable(agent_tests
     log_file_tests.cpp
     log_follower_tests.cpp
     pattern_tests.cpp
+    redactor_tests.cpp
     state_file_tests.cpp
     timestamp_tests.cpp
     utf8_tests.cpp)

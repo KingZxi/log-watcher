@@ -251,21 +251,32 @@ void LogFollower::follow(LogFile file, const Checkpoint& checkpoint)
 void LogFollower::continue_old_files()
 {
     // A file can have any name by now, if it was renamed while the agent wasn't running
+    std::map<std::string, LogFile> files;
     for (const auto& entry : fs::directory_iterator(get_directory(path_))) {
         try {
             auto file = LogFile::open(entry.path());
-            if (!file) {
-                continue;
-            }
-            const auto old = std::ranges::find(old_checkpoints_, file->id(), &Checkpoint::file_id);
-            if (old != old_checkpoints_.end() && still_matches(*file, *old)) {
-                follow(std::move(*file), *old);
-                old_checkpoints_.erase(old);
+            if (file && std::ranges::find(old_checkpoints_, file->id(), &Checkpoint::file_id) !=
+                            old_checkpoints_.end()) {
+                files.emplace(file->id(), std::move(*file));
             }
         } catch (const std::system_error&) {
             // Most likely not a log of this app. If it is, the scan finds out as well and reports
             // it.
         }
+    }
+
+    // The directory has them in any order, but the checkpoints are from old to new
+    for (const auto& old : std::exchange(old_checkpoints_, {})) {
+        try {
+            const auto file = files.find(old.file_id);
+            if (file != files.end() && still_matches(file->second, old)) {
+                follow(std::move(file->second), old);
+                continue;
+            }
+        } catch (const std::system_error& error) {
+            report(error);
+        }
+        old_checkpoints_.push_back(old);
     }
 }
 

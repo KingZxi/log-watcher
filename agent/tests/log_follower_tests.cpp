@@ -4,6 +4,8 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
+
 namespace logwatcher {
 
 namespace {
@@ -152,6 +154,26 @@ TEST_F(LogFollowerTest, FinishesALogThatWasRenamedDuringARestart)
     auto after = follow("app.log", before.checkpoints());
 
     EXPECT_EQ(read(after), (Lines{"two", "three"}));
+}
+
+TEST_F(LogFollowerTest, ReadsTheOldestLogFirstAfterARestart)
+{
+    // The directory can have the files in any order, so try both ways around
+    auto follower = follow("app-*.log");
+    for (const auto* name : {"app-1.log", "app-2.log"}) {
+        append(directory_ / name, std::string("start of ") + name + "\n");
+        read(follower);
+    }
+    auto checkpoints = follower.checkpoints();
+    append(directory_ / "app-1.log", "one\n");
+    append(directory_ / "app-2.log", "two\n");
+
+    auto same_order = follow("app-*.log", checkpoints);
+    EXPECT_EQ(read(same_order), (Lines{"one", "two"}));
+
+    std::ranges::reverse(checkpoints);
+    auto other_order = follow("app-*.log", checkpoints);
+    EXPECT_EQ(read(other_order), (Lines{"two", "one"}));
 }
 
 TEST_F(LogFollowerTest, NewLogWithTheIdOfAnOldOneIsReadFromTheStart)

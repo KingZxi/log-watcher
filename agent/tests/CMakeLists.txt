@@ -29,6 +29,7 @@ add_executable(agent_tests
     line_reader_tests.cpp
     log_file_tests.cpp
     log_follower_tests.cpp
+    log_shipper_tests.cpp
     pattern_tests.cpp
     redactor_tests.cpp
     state_file_tests.cpp

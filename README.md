@@ -69,6 +69,35 @@ dotnet run --project tools/loggen -- --key lw_...
 
 The full API is described at `/openapi/v1.json`. `/health` says whether the API is running, and `/ready` whether it can reach the database as well.
 
+## Watching log files
+
+The agent follows log files and sends every new line. It reads its settings from `logwatcher.json`, or from another file with `--config`:
+
+```json
+{
+  "url": "http://localhost:5164",
+  "host": "laptop",
+  "stateDirectory": "state",
+  "logs": [
+    { "path": "/var/log/shop/app-*.log", "key": "$SHOP_KEY" },
+    {
+      "path": "/var/log/nginx/error.log",
+      "key": "$NGINX_KEY",
+      "pattern": "^(?<time>\\S+ \\S+) \\[(?<level>\\w+)\\] (?<message>.*)$"
+    }
+  ]
+}
+```
+
+- `path` can have a `*` in the file name, for apps that start a new file every day. A log that is renamed, such as `app.log` to `app.log.1`, is followed without it.
+- `key` is the API key of the app. With a `$` in front, it's read from that environment variable.
+- `stateDirectory` is where the agent remembers what it has sent. Keep it, because without it every log is sent again from the start.
+- JSON lines from Serilog, the .NET console logger, Pino and others are understood by themselves. For other logs, `pattern` is a regular expression with groups called `time`, `level` and `message`. Any other named groups can be found under the line as well. A time without a time zone is in the zone of the machine.
+
+Before a line leaves the machine, email addresses, passwords, tokens and keys are taken out. To take out more, add your own patterns, for example `"redact": ["customer \\d+"]`.
+
+If the API is away, the agent keeps trying and catches up later. How it makes sure that every line arrives once is in [ADR 9](docs/adr/0009-save-the-batch-before-sending-it.md), and what it can't do is in [ADR 8](docs/adr/0008-look-at-logs-every-second.md).
+
 ## Building
 
 .NET services (needs the .NET 10 SDK, and Docker running for the database tests):

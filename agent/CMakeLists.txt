@@ -28,6 +28,8 @@ endif()
 
 configure_file(src/version.hpp.in ${CMAKE_CURRENT_BINARY_DIR}/generated/logwatcher/version.hpp @ONLY)
 
+find_package(CURL 7.85 REQUIRED)
+find_package(ZLIB REQUIRED)
 find_package(nlohmann_json 3.11 REQUIRED)
 if(WIN32)
     find_package(PCRE2 CONFIG REQUIRED COMPONENTS 8BIT)
@@ -46,8 +48,10 @@ else()
 endif()
 
 add_library(agent_core
+    src/api_client.cpp
     src/cli.cpp
     src/config.cpp
+    src/gzip.cpp
     src/line_parser.cpp
     src/line_reader.cpp
     src/log.cpp
@@ -65,7 +69,7 @@ target_include_directories(agent_core PUBLIC
     ${CMAKE_CURRENT_BINARY_DIR}/generated)
 target_link_libraries(agent_core
     PUBLIC nlohmann_json::nlohmann_json
-    PRIVATE ${LOGWATCHER_PCRE2})
+    PRIVATE CURL::libcurl ZLIB::ZLIB ${LOGWATCHER_PCRE2})
 target_compile_options(agent_core PRIVATE ${LOGWATCHER_WARNINGS})
 if(WIN32)
     target_compile_definitions(agent_core PRIVATE

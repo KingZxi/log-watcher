@@ -66,7 +66,7 @@ jobs:
 
       - name: Install Ninja and libraries
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y ninja-build nlohmann-json3-dev libpcre2-dev
+        run: sudo apt-get update && sudo apt-get install -y ninja-build libcurl4-openssl-dev nlohmann-json3-dev libpcre2-dev
 
       # The preset gets the libraries in vcpkg.json from here
       - name: Find vcpkg

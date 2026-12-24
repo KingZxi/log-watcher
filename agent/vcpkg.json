@@ -3,7 +3,9 @@
   "name": "logwatcher-agent",
   "builtin-baseline": "9eec002df1cd109f8f104cd966a763daf9751489",
   "dependencies": [
+    "curl",
     "nlohmann-json",
-    "pcre2"
+    "pcre2",
+    "zlib"
   ]
 }

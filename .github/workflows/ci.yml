@@ -86,6 +86,23 @@ jobs:
       - name: Test
         run: ctest --preset ${{ matrix.preset }}
 
+  agent-image:
+    name: Agent image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Test on Alpine
+        run: docker build --target test agent
+
+      - name: Build the image
+        run: docker build -t logwatcher-agent agent
+
+      - name: Start it
+        run: |
+          docker run --rm logwatcher-agent --version
+          docker image ls logwatcher-agent
+
   compose:
     name: Compose stack starts
     runs-on: ubuntu-latest

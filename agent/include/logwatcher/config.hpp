@@ -26,6 +26,8 @@ struct Config {
     // Where the agent remembers what it has sent
     std::filesystem::path state_directory;
     std::vector<LogConfig> logs;
+    // What to take out of the lines, on top of what the agent always takes out
+    std::vector<Pattern> redact;
 };
 
 // The message says what is wrong with the file, and where.

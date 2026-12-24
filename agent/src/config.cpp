@@ -83,16 +83,39 @@ std::string read_key(const Section& section)
     return key;
 }
 
+Pattern make_pattern(const Section& section, const std::string& name, const std::string& expression)
+{
+    try {
+        return Pattern(expression);
+    } catch (const std::invalid_argument& error) {
+        section.fail(name + " can't be used: " + error.what());
+    }
+}
+
 std::optional<Pattern> read_pattern(const Section& section)
 {
     if (!section.values.contains("pattern")) {
         return std::nullopt;
     }
-    try {
-        return Pattern(section.get("pattern"));
-    } catch (const std::invalid_argument& error) {
-        section.fail(std::string("\"pattern\" can't be used: ") + error.what());
+    return make_pattern(section, "\"pattern\"", section.get("pattern"));
+}
+
+std::vector<Pattern> read_redact(const Section& section)
+{
+    const auto expressions = section.values.value("redact", json::array());
+    if (!expressions.is_array()) {
+        section.fail("\"redact\" has to be a list");
     }
+
+    std::vector<Pattern> patterns;
+    for (std::size_t i = 0; i < expressions.size(); ++i) {
+        const auto name = "redact[" + std::to_string(i) + "]";
+        if (!expressions[i].is_string()) {
+            section.fail(name + " has to be a text");
+        }
+        patterns.push_back(make_pattern(section, name, expressions[i]));
+    }
+    return patterns;
 }
 
 } // namespace
@@ -114,7 +137,7 @@ Config read_config(const fs::path& path)
     }
 
     const Section settings{root, ""};
-    settings.allow_only({"url", "host", "stateDirectory", "logs"});
+    settings.allow_only({"url", "host", "stateDirectory", "logs", "redact"});
 
     const auto directory = path.parent_path();
     Config config{
@@ -122,6 +145,7 @@ Config read_config(const fs::path& path)
         .host = settings.get("host"),
         .state_directory = directory / to_path(settings.get("stateDirectory")),
         .logs = {},
+        .redact = read_redact(settings),
     };
 
     if (config.host.size() > 255) {

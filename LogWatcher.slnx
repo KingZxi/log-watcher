@@ -3,6 +3,7 @@
     <Project Path="src/LogWatcher.Api/LogWatcher.Api.csproj" />
     <Project Path="src/LogWatcher.Core/LogWatcher.Core.csproj" />
     <Project Path="src/LogWatcher.Storage/LogWatcher.Storage.csproj" />
+    <Project Path="src/LogWatcher.Telemetry/LogWatcher.Telemetry.csproj" />
     <Project Path="src/LogWatcher.Web/LogWatcher.Web.csproj" />
   </Folder>
   <Folder Name="/tests/">

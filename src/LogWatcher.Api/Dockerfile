@@ -6,6 +6,7 @@ WORKDIR /repo
 COPY global.json Directory.Build.props Directory.Packages.props .editorconfig ./
 COPY src/LogWatcher.Core/LogWatcher.Core.csproj src/LogWatcher.Core/
 COPY src/LogWatcher.Storage/LogWatcher.Storage.csproj src/LogWatcher.Storage/
+COPY src/LogWatcher.Telemetry/LogWatcher.Telemetry.csproj src/LogWatcher.Telemetry/
 COPY src/LogWatcher.Api/LogWatcher.Api.csproj src/LogWatcher.Api/
 RUN dotnet restore src/LogWatcher.Api
 
@@ -15,6 +16,9 @@ RUN dotnet publish src/LogWatcher.Api -c Release --no-restore -o /app
 FROM mcr.microsoft.com/dotnet/aspnet:10.0-alpine
 WORKDIR /app
 COPY --from=build /app .
+
+# For the log files, if LogDirectory is set to it. A volume that's mounted here gets the same owner.
+RUN install -d -o $APP_UID /logs
 
 # The user without root rights that comes with the image
 USER $APP_UID

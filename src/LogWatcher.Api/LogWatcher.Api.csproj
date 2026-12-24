@@ -13,6 +13,7 @@
   <ItemGroup>
     <ProjectReference Include="..\LogWatcher.Core\LogWatcher.Core.csproj" />
     <ProjectReference Include="..\LogWatcher.Storage\LogWatcher.Storage.csproj" />
+    <ProjectReference Include="..\LogWatcher.Telemetry\LogWatcher.Telemetry.csproj" />
   </ItemGroup>
 
 </Project>

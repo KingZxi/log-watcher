@@ -3,11 +3,13 @@ using System.Threading.RateLimiting;
 using LogWatcher.Api;
 using LogWatcher.Api.Ingest;
 using LogWatcher.Storage;
+using LogWatcher.Telemetry;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Npgsql;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.AddLogFiles("api");
 
 builder.Services.AddHealthChecks()
     .AddCheck<PostgresHealthCheck>("postgres", timeout: TimeSpan.FromSeconds(3));

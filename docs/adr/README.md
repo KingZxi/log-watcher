@@ -12,3 +12,4 @@ Short notes on the decisions that shaped Log Watcher, why they were made and wha
 | [6](0006-search-with-trigrams.md) | Search with trigrams and page by position | Accepted |
 | [7](0007-search-page-without-javascript.md) | Search page without JavaScript | Accepted |
 | [8](0008-look-at-logs-every-second.md) | Look at log files every second | Accepted |
+| [9](0009-save-the-batch-before-sending-it.md) | Save the batch before sending it | Accepted |

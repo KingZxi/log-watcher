@@ -83,6 +83,7 @@ endif()
 add_executable(logwatcher-agent src/main.cpp)
 target_link_libraries(logwatcher-agent PRIVATE agent_core)
 target_compile_options(logwatcher-agent PRIVATE ${LOGWATCHER_WARNINGS})
+install(TARGETS logwatcher-agent)
 
 if(LOGWATCHER_BUILD_TESTS)
     enable_testing()

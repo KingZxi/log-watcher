@@ -96,6 +96,17 @@ The agent follows log files and sends every new line. It reads its settings from
 
 Before a line leaves the machine, email addresses, passwords, tokens and keys are taken out. To take out more, add your own patterns, for example `"redact": ["customer \\d+"]`.
 
+To run it in Docker, give it the config and the logs, and a volume for its state. Paths in the config are the ones inside the container, with `/var/lib/logwatcher` as `stateDirectory`:
+
+```
+docker build -t logwatcher-agent agent
+docker run -d --network host -e SHOP_KEY \
+  -v ./logwatcher.json:/etc/logwatcher/logwatcher.json:ro \
+  -v /var/log/shop:/var/log/shop:ro \
+  -v logwatcher-state:/var/lib/logwatcher \
+  logwatcher-agent
+```
+
 If the API is away, the agent keeps trying and catches up later. How it makes sure that every line arrives once is in [ADR 9](docs/adr/0009-save-the-batch-before-sending-it.md), and what it can't do is in [ADR 8](docs/adr/0008-look-at-logs-every-second.md).
 
 ## Building

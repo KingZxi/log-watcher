@@ -1,0 +1,122 @@
+name: Release
+
+# Publishes a version when a tag like v1.2.3 is pushed. The text of the tag becomes the release notes.
+# On a pull request that could break this, it only builds everything.
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - "**/Dockerfile"
+      - agent/CMakePresets.json
+      - agent/vcpkg.json
+
+permissions:
+  contents: read
+
+jobs:
+  # So that nobody needs Visual Studio to watch logs on Windows
+  windows:
+    name: Agent for Windows
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: agent
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Find vcpkg
+        run: echo "VCPKG_ROOT=$env:VCPKG_INSTALLATION_ROOT" >> $env:GITHUB_ENV
+
+      - name: Build
+        run: |
+          cmake --preset windows-release
+          cmake --build --preset windows-release
+          cmake --install build/windows-release --config Release --prefix out
+
+      - name: Check that it starts
+        run: out/bin/logwatcher-agent --version
+
+      - name: Check that it's the version of the tag
+        if: github.event_name == 'push'
+        shell: bash
+        run: test "$(out/bin/logwatcher-agent --version | tr -d '\r')" = "logwatcher-agent ${GITHUB_REF_NAME#v}"
+
+      # The libraries are inside the program, and their licenses ask for this
+      - name: Add the licenses of the libraries
+        shell: bash
+        run: |
+          mkdir out/bin/licenses
+          for file in build/windows-release/vcpkg_installed/x64-windows-static/share/*/copyright; do
+              cp "$file" "out/bin/licenses/$(basename "$(dirname "$file")").txt"
+          done
+          ls -R out/bin
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: agent-windows
+          path: agent/out/bin
+
+  images:
+    name: Image (${{ matrix.name }})
+    # Nothing is published if the version of the agent doesn't match the tag
+    needs: windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        include:
+          - { name: api, context: ., dockerfile: src/LogWatcher.Api/Dockerfile }
+          - { name: web, context: ., dockerfile: src/LogWatcher.Web/Dockerfile }
+          - { name: agent, context: agent, dockerfile: agent/Dockerfile }
+    env:
+      # Written out, because the name of an image can't have capitals
+      IMAGE: ghcr.io/kingzxi/log-watcher-${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v7
+
+      # The label makes GitHub show the image next to the code
+      - name: Build
+        run: >
+          docker build ${{ matrix.context }} --file ${{ matrix.dockerfile }} --tag "$IMAGE"
+          --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+
+      # Version 1.2.3 is also tagged as 1.2 and latest
+      - name: Publish
+        if: github.event_name == 'push'
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          version=${GITHUB_REF_NAME#v}
+          for tag in "$version" "${version%.*}" latest; do
+              docker tag "$IMAGE" "$IMAGE:$tag"
+              docker push "$IMAGE:$tag"
+          done
+
+  release:
+    name: Release
+    if: github.event_name == 'push'
+    needs: [images, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: agent-windows
+          path: agent-windows
+
+      - name: Publish the release
+        run: |
+          # The checkout only has the commit of the tag, and not its text
+          git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
+          (cd agent-windows && zip -r ../logwatcher-agent-windows-x64.zip .)
+          gh release create "$GITHUB_REF_NAME" logwatcher-agent-windows-x64.zip --verify-tag --notes-from-tag

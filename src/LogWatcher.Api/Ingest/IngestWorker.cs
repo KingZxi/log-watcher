@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using LogWatcher.Storage;
 using Npgsql;
 
@@ -10,7 +11,8 @@ namespace LogWatcher.Api.Ingest;
 /// When the app is asked to stop, the web server stops first and waits for its open requests.
 /// Those requests are waiting for this worker, so it's only stopped once the queue has been dealt with.
 /// </remarks>
-public sealed partial class IngestWorker(IngestQueue queue, LogWriter writer, ILogger<IngestWorker> logger)
+public sealed partial class IngestWorker(
+    IngestQueue queue, LogWriter writer, IngestTelemetry telemetry, ILogger<IngestWorker> logger)
     : BackgroundService
 {
     private const int MaxLinesPerWrite = 5_000;
@@ -25,6 +27,9 @@ public sealed partial class IngestWorker(IngestQueue queue, LogWriter writer, IL
 
     private async Task SaveAsync(IReadOnlyList<PendingBatch> batches, CancellationToken stoppingToken)
     {
+        using var activity = IngestTelemetry.StartSave(batches);
+        var started = Stopwatch.GetTimestamp();
+
         try
         {
             var savedLines = await writer.WriteAsync([.. batches.Select(batch => batch.Batch)], stoppingToken);
@@ -32,6 +37,8 @@ public sealed partial class IngestWorker(IngestQueue queue, LogWriter writer, IL
             {
                 batch.MarkSaved(lines);
             }
+
+            telemetry.Saved(batches, savedLines, Stopwatch.GetElapsedTime(started));
         }
         catch (PostgresException exception) when (batches.Count > 1 && !exception.IsTransient)
         {
@@ -45,6 +52,7 @@ public sealed partial class IngestWorker(IngestQueue queue, LogWriter writer, IL
         {
             // The senders are told that nothing was saved, so they keep these lines and try again
             LogWriteFailed(exception, batches.Count);
+            activity?.SetStatus(ActivityStatusCode.Error);
             foreach (var batch in batches)
             {
                 batch.MarkFailed(exception);

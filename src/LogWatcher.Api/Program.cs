@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
 using LogWatcher.Api;
+using LogWatcher.Api.Alerts;
 using LogWatcher.Api.Ingest;
 using LogWatcher.Storage;
 using LogWatcher.Telemetry;
@@ -68,6 +69,10 @@ builder.Services.AddSingleton<LogWriter>();
 builder.Services.AddSingleton<PartitionManager>();
 builder.Services.AddHostedService<MaintenanceService>();
 builder.Services.AddHostedService<IngestWorker>();
+builder.Services.AddSingleton(services => AlertOptions.Read(services.GetRequiredService<IConfiguration>()));
+builder.Services.AddSingleton<AlertStore>();
+builder.Services.AddSingleton<LogActivity>();
+builder.Services.AddHostedService<AlertService>();
 
 var app = builder.Build();
 

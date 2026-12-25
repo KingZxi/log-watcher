@@ -36,6 +36,12 @@ services:
         GSS Encryption Mode=Disable
       RetentionDays: ${RETENTION_DAYS:-14}
       LogDirectory: /logs
+      <<: &telemetry
+        # Nobody is listening here without --profile monitoring, which does no harm
+        OTEL_EXPORTER_OTLP_METRICS_ENDPOINT: http://prometheus:9090/api/v1/otlp/v1/metrics
+        OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://tempo:4318/v1/traces
+        OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+        OTEL_METRIC_EXPORT_INTERVAL: 10000
     volumes:
       - logs:/logs
     ports:
@@ -63,6 +69,7 @@ services:
       ConnectionStrings__Postgres: *postgres-connection
       TZ: ${TZ:-UTC}
       LogDirectory: /logs
+      <<: *telemetry
     volumes:
       - logs:/logs
     # There's no login, so the page can only be opened on this machine
@@ -106,7 +113,7 @@ services:
         condition: service_completed_successfully
     mem_limit: 64m
 
-  # The rest only starts with --profile demo: a made-up web shop that writes a log, with its own agent
+  # Only with --profile demo: a made-up web shop that writes a log, with its own agent
 
   shop:
     profiles: [demo]
@@ -136,6 +143,61 @@ services:
       shop-key:
         condition: service_completed_successfully
 
+  # Only with --profile monitoring: Prometheus keeps the numbers, Tempo keeps the traces and Grafana draws them
+
+  prometheus:
+    profiles: [monitoring]
+    image: prom/prometheus:v3.17.0
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=14d
+      - --web.enable-otlp-receiver
+    volumes:
+      - ./docker/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    mem_limit: 256m
+
+  tempo:
+    profiles: [monitoring]
+    image: grafana/tempo:3.1.2
+    restart: unless-stopped
+    command: -config.file=/etc/tempo.yaml
+    volumes:
+      - ./docker/tempo.yaml:/etc/tempo.yaml:ro
+      - tempo-data:/var/tempo
+    mem_limit: 256m
+
+  grafana:
+    profiles: [monitoring]
+    image: grafana/grafana:13.4.1
+    restart: unless-stopped
+    environment:
+      # No login, like the search page, so it can only be opened on this machine as well
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      # Opening a trace needs this
+      GF_USERS_VIEWERS_CAN_EDIT: "true"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/log-watcher.json
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
+    volumes:
+      - ./docker/grafana/datasources.yaml:/etc/grafana/provisioning/datasources/datasources.yaml:ro
+      - ./docker/grafana/dashboards.yaml:/etc/grafana/provisioning/dashboards/dashboards.yaml:ro
+      - ./docker/grafana/log-watcher.json:/etc/grafana/dashboards/log-watcher.json:ro
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
 volumes:
   pgdata:
   logs:
@@ -143,3 +205,5 @@ volumes:
   agent-state:
   shop-logs:
   shop-agent-state:
+  prometheus-data:
+  tempo-data:

@@ -1,0 +1,4 @@
+# The API and the search page send their numbers here (OTLP), so there's nothing to collect from them.
+# This file only turns service.name into a label that's easy to use in a query.
+otlp:
+  promote_resource_attributes: [service.name]

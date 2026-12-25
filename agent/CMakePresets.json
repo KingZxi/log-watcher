@@ -41,13 +41,25 @@
         "lhs": "${hostSystemName}",
         "rhs": "Windows"
       }
+    },
+    {
+      "name": "windows-release",
+      "displayName": "Windows, as one file that runs anywhere",
+      "inherits": "windows",
+      "binaryDir": "${sourceDir}/build/windows-release",
+      "cacheVariables": {
+        "LOGWATCHER_BUILD_TESTS": "OFF",
+        "VCPKG_TARGET_TRIPLET": "x64-windows-static",
+        "CMAKE_MSVC_RUNTIME_LIBRARY": "MultiThreaded"
+      }
     }
   ],
   "buildPresets": [
     { "name": "debug", "configurePreset": "debug" },
     { "name": "release", "configurePreset": "release" },
     { "name": "asan", "configurePreset": "asan" },
-    { "name": "windows", "configurePreset": "windows", "configuration": "Debug" }
+    { "name": "windows", "configurePreset": "windows", "configuration": "Debug" },
+    { "name": "windows-release", "configurePreset": "windows-release", "configuration": "Release" }
   ],
   "testPresets": [
     {

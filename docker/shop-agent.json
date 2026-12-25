@@ -1,0 +1,7 @@
+{
+  // The logs of the made-up shop, as if it runs on a server of its own
+  "url": "http://api:8080",
+  "host": "shop-server",
+  "stateDirectory": "/var/lib/logwatcher",
+  "logs": [{ "path": "/logs/shop.log", "keyFile": "/keys/shop" }]
+}

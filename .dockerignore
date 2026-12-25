@@ -1,6 +1,7 @@
 # Only what the image is built from
 *
 !src/
+!tools/loggen/
 !global.json
 !Directory.Build.props
 !Directory.Packages.props

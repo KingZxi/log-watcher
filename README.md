@@ -26,19 +26,22 @@ Later: Azure deployment with Terraform, Azure Service Bus, alerting (uptime and 
 agent/          C++ log agent
 src/            .NET services (API, storage and search page)
 tests/          unit and integration tests
+docker/         settings for the containers that docker compose starts
 tools/          log generator for demos and speed tests
 docs/           architecture notes and decision records
 ```
 
 ## Running locally
 
-Needs Docker with Compose v2.
+Needs Docker with Compose v2. This starts everything, with a made-up web shop that writes a log:
 
 ```
-docker compose up -d
+docker compose --profile demo up -d
 ```
 
-This starts PostgreSQL, the API and the search page, and creates the tables. To change ports, passwords, the time zone of the page or how long logs are kept (14 days), copy `.env.example` to `.env` and edit it.
+Open http://localhost:5165 to search it. The page can only be opened on the same machine, because there's no login.
+
+Without `--profile demo`, there's no shop and the only logs are Log Watcher's own. To change ports, passwords, the time zone of the page or how long logs are kept (14 days), copy `.env.example` to `.env` and edit it.
 
 Each app that sends logs needs its own API key:
 
@@ -57,11 +60,11 @@ curl localhost:5164/api/ingest \
   -d '{ "host": "laptop", "lines": [{ "level": "info", "message": "Hello" }] }'
 ```
 
-It answers `{"saved":1}` once the line is in the database. Now it's on the search page at http://localhost:5165, which can only be opened on the same machine because there's no login.
+It answers `{"saved":1}` once the line is in the database, and then it's on the search page as well.
 
 If there's no answer, send the same batch again. Give each batch its own `"batchId"` (any UUID) and it's only saved once, however many times it's sent.
 
-To fill it with made-up logs instead (needs the .NET 10 SDK), use the log generator. This sends 10,000 lines spread over the last 24 hours, and `--help` shows what else it can do:
+To send a lot of made-up lines (needs the .NET 10 SDK), use the log generator. This sends 10,000 of them, spread over the last 24 hours, and `--help` shows what else it can do:
 
 ```
 dotnet run --project tools/loggen -- --key lw_...

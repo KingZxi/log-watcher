@@ -110,10 +110,10 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Validate compose file
-        run: docker compose config --quiet
+        run: docker compose --profile demo config --quiet
 
-      - name: Start services and wait until healthy
-        run: docker compose up -d --wait --wait-timeout 120
+      - name: Start the demo
+        run: docker compose --profile demo up -d --wait --wait-timeout 180
 
       - name: Send a log line and find it on the search page
         run: |
@@ -125,10 +125,26 @@ jobs:
           curl --fail-with-body --silent --show-error 'localhost:5165/?source=ci&text=hello' \
             | grep -F '<span>Hello from CI'
 
+      - name: Write a line to a log file and find it on the search page
+        run: |
+          docker compose exec -T shop sh -c 'echo "The shop opened" >> /logs/shop.log'
+          .github/wait-for-line.sh shop 'The shop opened'
+
+      - name: Find Log Watcher's own logs
+        run: .github/wait-for-line.sh log-watcher 'Application started'
+
+      - name: Stop the API for 30 seconds, and find what was written in the meantime
+        run: |
+          docker compose kill api
+          docker compose exec -T shop sh -c 'echo "Nobody is listening" >> /logs/shop.log'
+          sleep 30
+          docker compose --profile demo up -d --wait
+          .github/wait-for-line.sh shop 'Nobody is listening'
+
       - name: Show logs on failure
         if: failure()
-        run: docker compose logs
+        run: docker compose --profile demo logs
 
       - name: Tear down
         if: always()
-        run: docker compose down -v
+        run: docker compose --profile demo down -v

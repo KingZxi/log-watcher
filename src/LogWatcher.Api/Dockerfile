@@ -17,8 +17,9 @@ FROM mcr.microsoft.com/dotnet/aspnet:10.0-alpine
 WORKDIR /app
 COPY --from=build /app .
 
-# For the log files, if LogDirectory is set to it. A volume that's mounted here gets the same owner.
-RUN install -d -o $APP_UID /logs
+# For the log files, if LogDirectory is set to it, and for keys that are written with keys add --to.
+# A volume that's mounted here gets the same owner.
+RUN install -d -o $APP_UID /logs /keys
 
 # The user without root rights that comes with the image
 USER $APP_UID

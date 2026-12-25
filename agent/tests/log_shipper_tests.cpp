@@ -67,10 +67,14 @@ protected:
 
     static bool wait_until(const std::function<bool()>& is_true)
     {
-        for (int i = 0; i < 2'000 && !is_true(); ++i) {
+        // Doesn't ask again once it's true, because the agent keeps changing its files
+        for (int i = 0; i < 2'000; ++i) {
+            if (is_true()) {
+                return true;
+            }
             std::this_thread::sleep_for(5ms);
         }
-        return is_true();
+        return false;
     }
 
     static bool wait_for_lines(const FakeApi& api, std::size_t count)

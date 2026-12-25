@@ -1,0 +1,10 @@
+{
+  // Log Watcher watches itself: these are the logs of the API and the search page
+  "url": "http://api:8080",
+  "host": "docker",
+  "stateDirectory": "/var/lib/logwatcher",
+  "logs": [
+    { "path": "/logs/api-*.log", "keyFile": "/keys/log-watcher" },
+    { "path": "/logs/web-*.log", "keyFile": "/keys/log-watcher" }
+  ]
+}

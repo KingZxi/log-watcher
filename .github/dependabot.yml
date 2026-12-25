@@ -34,6 +34,7 @@ updates:
       - /agent
       - /src/LogWatcher.Api
       - /src/LogWatcher.Web
+      - /tools/loggen
     schedule:
       interval: monthly
     ignore:

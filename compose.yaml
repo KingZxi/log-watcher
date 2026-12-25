@@ -21,7 +21,7 @@ services:
       start_period: 10s
 
   api:
-    build:
+    build: &api-build
       context: .
       dockerfile: src/LogWatcher.Api/Dockerfile
     restart: unless-stopped
@@ -35,6 +35,9 @@ services:
         Maximum Pool Size=50;
         GSS Encryption Mode=Disable
       RetentionDays: ${RETENTION_DAYS:-14}
+      LogDirectory: /logs
+    volumes:
+      - logs:/logs
     ports:
       - "127.0.0.1:${API_PORT:-5164}:8080"
     depends_on:
@@ -59,6 +62,9 @@ services:
     environment:
       ConnectionStrings__Postgres: *postgres-connection
       TZ: ${TZ:-UTC}
+      LogDirectory: /logs
+    volumes:
+      - logs:/logs
     # There's no login, so the page can only be opened on this machine
     ports:
       - "127.0.0.1:${WEB_PORT:-5165}:8080"
@@ -74,5 +80,66 @@ services:
       retries: 10
       start_period: 10s
 
+  # Creates the key that the agent uses the first time, and then stops
+  agent-key: &key
+    build: *api-build
+    command: keys add log-watcher --to /keys/log-watcher
+    environment:
+      ConnectionStrings__Postgres: *postgres-connection
+    volumes:
+      - keys:/keys
+    depends_on:
+      api:
+        condition: service_healthy
+
+  # Sends Log Watcher's own logs to itself
+  agent: &agent
+    build: agent
+    restart: unless-stopped
+    volumes:
+      - ./docker/agent.json:/etc/logwatcher/logwatcher.json:ro
+      - logs:/logs:ro
+      - keys:/keys:ro
+      - agent-state:/var/lib/logwatcher
+    depends_on:
+      agent-key:
+        condition: service_completed_successfully
+    mem_limit: 64m
+
+  # The rest only starts with --profile demo: a made-up web shop that writes a log, with its own agent
+
+  shop:
+    profiles: [demo]
+    build:
+      context: .
+      dockerfile: tools/loggen/Dockerfile
+    restart: unless-stopped
+    command: --file /logs/shop.log --rate 5
+    volumes:
+      - shop-logs:/logs
+    mem_limit: 128m
+
+  shop-key:
+    <<: *key
+    profiles: [demo]
+    command: keys add shop --to /keys/shop
+
+  shop-agent:
+    <<: *agent
+    profiles: [demo]
+    volumes:
+      - ./docker/shop-agent.json:/etc/logwatcher/logwatcher.json:ro
+      - shop-logs:/logs:ro
+      - keys:/keys:ro
+      - shop-agent-state:/var/lib/logwatcher
+    depends_on:
+      shop-key:
+        condition: service_completed_successfully
+
 volumes:
   pgdata:
+  logs:
+  keys:
+  agent-state:
+  shop-logs:
+  shop-agent-state:

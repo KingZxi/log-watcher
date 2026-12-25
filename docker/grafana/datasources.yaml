@@ -1,0 +1,16 @@
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    uid: prometheus
+    type: prometheus
+    url: http://prometheus:9090
+    isDefault: true
+    jsonData:
+      # How often the numbers come in, which is OTEL_METRIC_EXPORT_INTERVAL in compose.yaml
+      timeInterval: 10s
+
+  - name: Tempo
+    uid: tempo
+    type: tempo
+    url: http://tempo:3200

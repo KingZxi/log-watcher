@@ -72,6 +72,16 @@ dotnet run --project tools/loggen -- --key lw_...
 
 The full API is described at `/openapi/v1.json`. `/health` says whether the API is running, and `/ready` whether it can reach the database as well.
 
+## Monitoring
+
+```
+docker compose --profile demo --profile monitoring up -d
+```
+
+This also starts Grafana at http://localhost:3000, with a dashboard that shows how many lines are saved per second, how long saving and searching take, and how full the queue is. Under it are the latest requests. Click one to see where the time went, down to the queries in the database.
+
+The API and the page measure this with OpenTelemetry. To send it somewhere else, set the standard `OTEL_EXPORTER_OTLP_*` variables in `compose.yaml`. Without them, nothing is measured.
+
 ## Watching log files
 
 The agent follows log files and sends every new line. It reads its settings from `logwatcher.json`, or from another file with `--config`:

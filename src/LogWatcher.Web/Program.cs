@@ -1,8 +1,10 @@
 using LogWatcher.Storage;
+using LogWatcher.Telemetry;
 using LogWatcher.Web.Components;
 using Npgsql;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.AddLogFiles("web");
 
 builder.Services.AddRazorComponents();
 builder.Services.AddHealthChecks();

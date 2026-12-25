@@ -13,7 +13,8 @@ namespace LogWatcher.Api.Tests;
 /// <summary>
 /// Runs the real API, against the given database and a clock that the test controls.
 /// </summary>
-public sealed class ApiFactory(NpgsqlDataSource database, DateTimeOffset now, int queueCapacity = 100)
+public sealed class ApiFactory(
+    NpgsqlDataSource database, DateTimeOffset now, int queueCapacity = 100, string? logDirectory = null)
     : WebApplicationFactory<Program>
 {
     public FakeTimeProvider Clock { get; } = new(now);
@@ -36,6 +37,7 @@ public sealed class ApiFactory(NpgsqlDataSource database, DateTimeOffset now, in
         builder.UseSetting("ConnectionStrings:Postgres", database.ConnectionString);
         builder.UseSetting("RetentionDays", "2");
         builder.UseSetting("IngestQueueCapacity", $"{queueCapacity}");
+        builder.UseSetting("LogDirectory", logDirectory);
         builder.ConfigureTestServices(services => services
             .AddSingleton<TimeProvider>(Clock)
             .AddFakeLogging());

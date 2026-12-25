@@ -1,6 +1,7 @@
 name: Release
 
-# Publishes a version when a tag like v1.2.3 is pushed. The text of the tag becomes the release notes.
+# Publishes a version when there's a new tag like v1.2.3, either from a release that was made on GitHub's
+# page or from git push. With git push, the text of the tag becomes the release notes.
 # On a pull request that could break this, it only builds everything.
 on:
   push:
@@ -116,7 +117,10 @@ jobs:
 
       - name: Publish the release
         run: |
-          # The checkout only has the commit of the tag, and not its text
-          git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
           (cd agent-windows && zip -r ../logwatcher-agent-windows-x64.zip .)
-          gh release create "$GITHUB_REF_NAME" logwatcher-agent-windows-x64.zip --verify-tag --notes-from-tag
+          if ! gh release view "$GITHUB_REF_NAME"; then
+              # The checkout only has the commit of the tag, and not its text
+              git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
+              gh release create "$GITHUB_REF_NAME" --verify-tag --notes-from-tag
+          fi
+          gh release upload "$GITHUB_REF_NAME" logwatcher-agent-windows-x64.zip

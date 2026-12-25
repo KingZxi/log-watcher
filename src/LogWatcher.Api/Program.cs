@@ -10,6 +10,7 @@ using Npgsql;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.AddLogFiles("api");
+builder.AddMetricsAndTraces("api", IngestTelemetry.Name);
 
 builder.Services.AddHealthChecks()
     .AddCheck<PostgresHealthCheck>("postgres", timeout: TimeSpan.FromSeconds(3));
@@ -61,6 +62,7 @@ builder.Services.AddSingleton(services => new RetentionPolicy(
     services.GetRequiredService<IConfiguration>().GetValue("RetentionDays", defaultValue: 14)));
 builder.Services.AddSingleton(services => new IngestQueue(
     services.GetRequiredService<IConfiguration>().GetValue("IngestQueueCapacity", defaultValue: 100)));
+builder.Services.AddSingleton<IngestTelemetry>();
 builder.Services.AddSingleton<ApiKeyStore>();
 builder.Services.AddSingleton<LogWriter>();
 builder.Services.AddSingleton<PartitionManager>();
@@ -86,8 +88,8 @@ app.UseRequestDecompression();
 
 // Two separate questions. A database outage makes the API not ready, but restarting it wouldn't help.
 // They skip the API key check, which needs the database.
-app.MapHealthChecks("/health", new HealthCheckOptions { Predicate = _ => false }).ShortCircuit();
-app.MapHealthChecks("/ready").ShortCircuit();
+app.MapHealthChecks("/health", new HealthCheckOptions { Predicate = _ => false }).ShortCircuit().DisableHttpMetrics();
+app.MapHealthChecks("/ready").ShortCircuit().DisableHttpMetrics();
 app.MapOpenApi();
 app.MapIngest();
 

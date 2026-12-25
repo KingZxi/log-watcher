@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Threading.Channels;
 using LogWatcher.Core;
 
@@ -6,6 +7,9 @@ namespace LogWatcher.Api.Ingest;
 /// <summary>A batch that is waiting to be saved.</summary>
 public sealed class PendingBatch(LogBatch batch)
 {
+    /// <summary>The request that brought the batch in, so that a trace can show what happened to it.</summary>
+    public ActivityContext Request { get; } = Activity.Current?.Context ?? default;
+
     // Without this option, finishing the batch would run the waiting request on the worker's thread
     private readonly TaskCompletionSource<int> _saved = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -33,6 +37,9 @@ public sealed class IngestQueue(int capacity)
 
     /// <summary>How many batches fit in the queue.</summary>
     public int Capacity => capacity;
+
+    /// <summary>How many batches are waiting right now.</summary>
+    public int Count => _channel.Reader.Count;
 
     /// <summary>Adds a batch if there's room, without waiting.</summary>
     /// <returns>False if the queue is full.</returns>

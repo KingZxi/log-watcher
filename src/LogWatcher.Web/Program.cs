@@ -5,6 +5,7 @@ using Npgsql;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.AddLogFiles("web");
+builder.AddMetricsAndTraces("web");
 
 builder.Services.AddRazorComponents();
 builder.Services.AddHealthChecks();
@@ -31,7 +32,7 @@ app.UseExceptionHandler("/error", createScopeForErrors: true);
 app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
 app.UseAntiforgery();
 
-app.MapHealthChecks("/health").ShortCircuit();
+app.MapHealthChecks("/health").ShortCircuit().DisableHttpMetrics();
 app.MapStaticAssets();
 app.MapRazorComponents<App>();
 
